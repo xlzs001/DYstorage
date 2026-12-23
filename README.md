@@ -73,6 +73,7 @@ make package SCHEME=roothide
 | --- | --- |
 | `com.dpo.pluginnest_1.2.6_iphoneos-arm64-rootless.deb` | Dopamine / palera1n rootless / ElleKit |
 | `com.dpo.pluginnest_1.2.6_iphoneos-arm-rootful.deb` | unc0ver / checkra1n / 传统 rootful |
+| `com.dpo.pluginnest_1.2.6_iphoneos-arm64e-roothide.deb` | roothide Bootstrap |
 | `DYstorage_1.2.6.dylib` | 手动注入（arm64 + arm64e） |
 
 发布页：<https://github.com/xlzs001/DYstorage/releases>
