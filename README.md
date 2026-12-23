@@ -71,9 +71,9 @@ make package SCHEME=roothide
 
 | 文件 | 适用环境 |
 | --- | --- |
-| `com.dpo.pluginnest_1.2.3_iphoneos-arm64-rootless.deb` | Dopamine / palera1n rootless / ElleKit |
-| `com.dpo.pluginnest_1.2.3_iphoneos-arm-rootful.deb` | unc0ver / checkra1n / 传统 rootful |
-| `DYstorage_1.2.3.dylib` | 手动注入（arm64 + arm64e） |
+| `com.dpo.pluginnest_1.2.4_iphoneos-arm64-rootless.deb` | Dopamine / palera1n rootless / ElleKit |
+| `com.dpo.pluginnest_1.2.4_iphoneos-arm-rootful.deb` | unc0ver / checkra1n / 传统 rootful |
+| `DYstorage_1.2.4.dylib` | 手动注入（arm64 + arm64e） |
 
 发布页：<https://github.com/xlzs001/DYstorage/releases>
 
@@ -134,7 +134,7 @@ NSString *image = DPOPluginImageForItem(item);
     <key>DYYY.dylib</key>
     <dict>
         <key>name</key><string>DYYY</string>
-        <key>version</key><string>1.2.3</string>
+        <key>version</key><string>1.2.4</string>
     </dict>
 </dict>
 ```

@@ -1,6 +1,6 @@
 Package: com.dpo.pluginnest
 Name: DYstorage
-Version: 1.2.3
+Version: 1.2.4
 Architecture: iphoneos-arm
 Description: 把抖音设置页里散落的第三方插件入口收进「DYstorage」二级页：保留原插件回调、按插件分组显示名称与版本号；搜索功能当前封存。
 Maintainer: DYstorage

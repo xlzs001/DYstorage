@@ -386,13 +386,15 @@
         [[NSAttributedString alloc] initWithString:@"搜索插件与功能"
                                         attributes:@{ NSForegroundColorAttributeName: DPOColorTertiary() }];
     _searchField.textAlignment = NSTextAlignmentLeft;
-    _searchField.clearButtonMode = UITextFieldViewModeWhileEditing;
-    _searchField.returnKeyType = UIReturnKeySearch;
-    _searchField.delegate = self;
-    [_searchField addTarget:self
-                     action:@selector(dpo_searchChanged:)
-           forControlEvents:UIControlEventEditingChanged];
+    // 原仓库方式：搜索框只做视觉，点一下整条搜索栏直接弹原版玻璃弹窗。
+    _searchField.userInteractionEnabled = NO;
+    _searchField.clearButtonMode = UITextFieldViewModeNever;
     [_searchContainer.contentView addSubview:_searchField];
+
+    UITapGestureRecognizer *searchTap =
+        [[UITapGestureRecognizer alloc] initWithTarget:self
+                                                action:@selector(dpo_showNextTimeAlert)];
+    [_searchContainer addGestureRecognizer:searchTap];
 
     NSLayoutConstraint *searchWidth =
         [_searchContainer.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-32];
@@ -669,26 +671,10 @@
     return self.query.length > 0;
 }
 
-- (void)dpo_searchChanged:(UITextField *)field {
-    // 搜索不做实时过滤；用户输入并确认后再弹出提示。
-    self.query = @"";
-}
-
 - (void)dpo_showNextTimeAlert {
-    // 沿用原仓库统一的玻璃弹窗样式（可点击“知道啦”或点空白关闭）。
+    // 完全沿用原仓库 DPOGlassPopup：点搜索栏立即弹出，点“知道啦”或空白关闭。
     [DPOGlassPopup showTitle:@"下次一定"
                      message:@"搜索功能先封存了，先在下面的插件列表里翻一翻吧。"];
-}
-
-- (BOOL)textFieldShouldReturn:(UITextField *)textField {
-    NSString *text = [textField.text stringByTrimmingCharactersInSet:
-                         [NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
-    [textField resignFirstResponder];
-    if (text.length == 0) return YES;
-    textField.text = @"";
-    self.query = @"";
-    [self dpo_showNextTimeAlert];
-    return YES;
 }
 
 - (void)dpo_rebuildSearchResults {
