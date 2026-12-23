@@ -17,11 +17,7 @@
     [super viewDidLoad];
 
     self.title = @"运行日志";
-    self.view.backgroundColor = DPOPageBackgroundColor();
-
-    DPOBackgroundView *background = [[DPOBackgroundView alloc] initWithFrame:self.view.bounds];
-    background.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    [self.view insertSubview:background atIndex:0];
+    self.view.backgroundColor = DPOColorBackground();
 
     self.navigationItem.leftBarButtonItem =
         [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose
@@ -52,13 +48,9 @@
     _textView.backgroundColor = UIColor.clearColor;
     _textView.textColor = UIColor.labelColor;
     _textView.font = [UIFont monospacedSystemFontOfSize:10.5 weight:UIFontWeightRegular];
-    _textView.textContainerInset = UIEdgeInsetsMake(14, 12, 24, 12);
+    _textView.textContainerInset = UIEdgeInsetsMake(12, 12, 24, 12);
     _textView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
-
-    DPOGlassCardView *logCard = [[DPOGlassCardView alloc] initWithCornerRadius:DPOGlassCornerRadius()];
-    logCard.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.view addSubview:logCard];
-    [logCard.contentView addSubview:_textView];
+    [self.view addSubview:_textView];
 
     _footerLabel = [[UILabel alloc] init];
     _footerLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -69,22 +61,11 @@
     [self.view addSubview:_footerLabel];
 
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
-    NSLayoutConstraint *cardWidth =
-        [logCard.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-32];
-    cardWidth.priority = 999;
     [NSLayoutConstraint activateConstraints:@[
-        [logCard.topAnchor constraintEqualToAnchor:safe.topAnchor constant:6],
-        [logCard.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.view.leadingAnchor constant:16],
-        [logCard.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-16],
-        [logCard.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [logCard.widthAnchor constraintLessThanOrEqualToConstant:700],
-        cardWidth,
-        [logCard.bottomAnchor constraintEqualToAnchor:_footerLabel.topAnchor constant:-10],
-
-        [_textView.topAnchor constraintEqualToAnchor:logCard.contentView.topAnchor],
-        [_textView.leadingAnchor constraintEqualToAnchor:logCard.contentView.leadingAnchor],
-        [_textView.trailingAnchor constraintEqualToAnchor:logCard.contentView.trailingAnchor],
-        [_textView.bottomAnchor constraintEqualToAnchor:logCard.contentView.bottomAnchor],
+        [_textView.topAnchor constraintEqualToAnchor:safe.topAnchor],
+        [_textView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_textView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_textView.bottomAnchor constraintEqualToAnchor:_footerLabel.topAnchor constant:-4],
 
         [_footerLabel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
         [_footerLabel.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],

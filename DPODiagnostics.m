@@ -103,18 +103,12 @@
     self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
     if (self) {
         self.selectionStyle = UITableViewCellSelectionStyleNone;
-        self.backgroundColor = UIColor.clearColor;
-        self.contentView.backgroundColor = UIColor.clearColor;
-
-        DPOGlassCardView *card = [[DPOGlassCardView alloc] initWithCornerRadius:DPOGlassCornerRadius()];
-        card.translatesAutoresizingMaskIntoConstraints = NO;
-        [self.contentView addSubview:card];
 
         _titleLabel = [[UILabel alloc] init];
         _titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
         _titleLabel.font = DPOFont(14, UIFontWeightMedium);
         _titleLabel.textColor = UIColor.labelColor;
-        [card.contentView addSubview:_titleLabel];
+        [self.contentView addSubview:_titleLabel];
 
         _badgeLabel = [[UILabel alloc] init];
         _badgeLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -122,41 +116,29 @@
         _badgeLabel.textAlignment = NSTextAlignmentCenter;
         _badgeLabel.layer.cornerRadius = 5;
         _badgeLabel.clipsToBounds = YES;
-        [card.contentView addSubview:_badgeLabel];
+        [self.contentView addSubview:_badgeLabel];
 
         _detailLabel = [[UILabel alloc] init];
         _detailLabel.translatesAutoresizingMaskIntoConstraints = NO;
         _detailLabel.font = DPOFontMonospaced(9.5, UIFontWeightRegular);
         _detailLabel.textColor = DPOColorSecondary();
         _detailLabel.numberOfLines = 0;
-        [card.contentView addSubview:_detailLabel];
-
-        NSLayoutConstraint *cardWidth =
-            [card.widthAnchor constraintEqualToAnchor:self.contentView.widthAnchor constant:-32];
-        cardWidth.priority = 999;
+        [self.contentView addSubview:_detailLabel];
 
         [NSLayoutConstraint activateConstraints:@[
-            [card.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:4],
-            [card.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-4],
-            [card.leadingAnchor constraintGreaterThanOrEqualToAnchor:self.contentView.leadingAnchor constant:16],
-            [card.trailingAnchor constraintLessThanOrEqualToAnchor:self.contentView.trailingAnchor constant:-16],
-            [card.centerXAnchor constraintEqualToAnchor:self.contentView.centerXAnchor],
-            [card.widthAnchor constraintLessThanOrEqualToConstant:460],
-            cardWidth,
-
-            [_titleLabel.leadingAnchor constraintEqualToAnchor:card.contentView.leadingAnchor constant:16],
-            [_titleLabel.topAnchor constraintEqualToAnchor:card.contentView.topAnchor constant:10],
+            [_titleLabel.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16],
+            [_titleLabel.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:9],
             [_titleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:_badgeLabel.leadingAnchor constant:-8],
 
-            [_badgeLabel.trailingAnchor constraintEqualToAnchor:card.contentView.trailingAnchor constant:-16],
+            [_badgeLabel.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-16],
             [_badgeLabel.centerYAnchor constraintEqualToAnchor:_titleLabel.centerYAnchor],
             [_badgeLabel.widthAnchor constraintEqualToConstant:46],
             [_badgeLabel.heightAnchor constraintEqualToConstant:17],
 
             [_detailLabel.leadingAnchor constraintEqualToAnchor:_titleLabel.leadingAnchor],
-            [_detailLabel.trailingAnchor constraintEqualToAnchor:card.contentView.trailingAnchor constant:-16],
+            [_detailLabel.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-16],
             [_detailLabel.topAnchor constraintEqualToAnchor:_titleLabel.bottomAnchor constant:3],
-            [_detailLabel.bottomAnchor constraintEqualToAnchor:card.contentView.bottomAnchor constant:-10],
+            [_detailLabel.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-9],
         ]];
     }
     return self;
@@ -201,11 +183,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"收纳诊断";
-    self.view.backgroundColor = DPOPageBackgroundColor();
-
-    DPOBackgroundView *background = [[DPOBackgroundView alloc] initWithFrame:self.view.bounds];
-    background.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    [self.view insertSubview:background atIndex:0];
+    self.view.backgroundColor = DPOColorBackground();
 
     self.navigationItem.rightBarButtonItem =
         [[UIBarButtonItem alloc] initWithTitle:@"复制"
@@ -227,10 +205,9 @@
     _tableView.dataSource = self;
     _tableView.delegate = self;
     _tableView.rowHeight = UITableViewAutomaticDimension;
-    _tableView.estimatedRowHeight = 86;
-    _tableView.backgroundColor = UIColor.clearColor;
-    _tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
-    _tableView.contentInset = UIEdgeInsetsMake(2, 0, 24, 0);
+    _tableView.estimatedRowHeight = 72;
+    _tableView.backgroundColor = DPOColorBackground();
+    _tableView.separatorInset = UIEdgeInsetsMake(0, 16, 0, 0);
     [_tableView registerClass:[DPODiagnosticCell class] forCellReuseIdentifier:@"cell"];
     [self.view addSubview:_tableView];
 

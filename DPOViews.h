@@ -4,27 +4,6 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-#pragma mark - 液态玻璃基础
-
-/// 一块液态玻璃卡片：模糊/玻璃效果 + 白色 tint + 顶部高光 + 描边 + 投影。
-/// 内容加在 contentView 上（它盖在模糊层之上）。
-@interface DPOGlassCardView : UIView
-
-@property (nonatomic, strong, readonly) UIView *contentView;
-
-/// 按下时的 tint 变亮（不改变布局）
-@property (nonatomic, assign, getter=isTintHighlighted) BOOL tintHighlighted;
-
-- (instancetype)initWithCornerRadius:(CGFloat)cornerRadius NS_DESIGNATED_INITIALIZER;
-- (instancetype)initWithFrame:(CGRect)frame NS_UNAVAILABLE;
-- (nullable instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE;
-
-@end
-
-/// 页面背景：浅色底 + 粉 / 蓝 / 紫三团径向光斑（玻璃需要有东西可折射）
-@interface DPOBackgroundView : UIView
-@end
-
 #pragma mark - 功能行
 
 @interface DPOFeatureCell : UITableViewCell

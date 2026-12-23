@@ -27,156 +27,18 @@
 }
 @end
 
-#pragma mark - 背景粒子
-
-@interface DPOParticleBackdropView : UIView
-@end
-
-@implementation DPOParticleBackdropView
-- (instancetype)initWithFrame:(CGRect)frame {
-    self = [super initWithFrame:frame];
-    if (self) {
-        self.userInteractionEnabled = NO;
-        self.backgroundColor = UIColor.clearColor;
-        self.clipsToBounds = YES;
-    }
-    return self;
-}
-
-- (void)layoutSubviews {
-    [super layoutSubviews];
-    if (self.layer.sublayers.count > 0) return;
-    static const CGFloat seeds[26][5] = {
-        {0.10,0.06,3.0,0.20,0.6},{0.70,0.03,4.0,0.16,2.4},{0.86,0.11,2.5,0.22,4.1},
-        {0.16,0.17,4.5,0.13,1.2},{0.58,0.20,3.0,0.18,3.0},{0.93,0.24,3.5,0.15,5.0},
-        {0.07,0.33,2.5,0.18,2.0},{0.25,0.40,5.0,0.10,0.4},{0.62,0.36,3.0,0.16,4.4},
-        {0.92,0.43,2.5,0.20,1.6},{0.12,0.50,4.0,0.12,3.5},{0.48,0.54,2.5,0.18,0.9},
-        {0.80,0.58,5.0,0.11,5.3},{0.20,0.64,3.0,0.16,2.8},{0.66,0.69,3.5,0.14,1.1},
-        {0.95,0.73,2.5,0.18,4.0},{0.06,0.78,3.5,0.14,0.2},{0.38,0.82,4.0,0.12,3.8},
-        {0.78,0.86,3.0,0.17,2.2},{0.15,0.91,2.5,0.20,5.1},{0.56,0.94,4.5,0.12,1.4},
-        {0.90,0.96,3.0,0.16,3.2},{0.30,0.26,2.0,0.20,4.7},{0.74,0.47,2.0,0.18,0.8},
-        {0.42,0.12,2.0,0.16,2.6},{0.84,0.34,2.0,0.18,4.9}
-    };
-    for (NSUInteger i = 0; i < 26; i++) {
-        CGFloat x = seeds[i][0] * CGRectGetWidth(self.bounds);
-        CGFloat y = seeds[i][1] * CGRectGetHeight(self.bounds);
-        CGFloat size = seeds[i][2];
-        CALayer *dot = [CALayer layer];
-        dot.frame = CGRectMake(x, y, size, size);
-        dot.cornerRadius = size / 2.0;
-        dot.backgroundColor = [UIColor colorWithRed:0.43 green:0.68 blue:1.0
-                                             alpha:seeds[i][3]].CGColor;
-        dot.shadowColor = [UIColor colorWithRed:0.40 green:0.65 blue:1.0 alpha:1.0].CGColor;
-        dot.shadowOpacity = 0.55;
-        dot.shadowRadius = size * 1.4;
-        dot.shadowOffset = CGSizeZero;
-        dot.shadowPath = [UIBezierPath bezierPathWithOvalInRect:dot.bounds].CGPath;
-        // 轻微上下浮动，幅度小、静态层，不占 CPU。
-        CABasicAnimation *floatAnim = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
-        floatAnim.fromValue = @(-3.0);
-        floatAnim.toValue = @(3.0);
-        floatAnim.duration = 3.5 + seeds[i][4];
-        floatAnim.autoreverses = YES;
-        floatAnim.repeatCount = HUGE_VALF;
-        floatAnim.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-        [dot addAnimation:floatAnim forKey:@"float"];
-        [self.layer addSublayer:dot];
-    }
-}
-@end
-
-#pragma mark - 服务行
-
-@interface DPOServiceCell : UITableViewCell
-@property (nonatomic, strong) UIView *iconBackground;
-@property (nonatomic, strong) UIImageView *iconView;
-@property (nonatomic, strong) UILabel *titleLabel;
-@property (nonatomic, strong) UIImageView *chevronView;
-@property (nonatomic, strong) UIView *separator;
-@end
-
-@implementation DPOServiceCell
-- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
-    self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
-    if (self) {
-        self.backgroundColor = DPOColorCard();
-        self.contentView.backgroundColor = DPOColorCard();
-        _iconBackground = [[UIView alloc] init];
-        _iconBackground.translatesAutoresizingMaskIntoConstraints = NO;
-        _iconBackground.layer.cornerRadius = 9.0;
-        _iconBackground.layer.cornerCurve = kCACornerCurveContinuous;
-        _iconBackground.clipsToBounds = YES;
-        [self.contentView addSubview:_iconBackground];
-        _iconView = [[UIImageView alloc] init];
-        _iconView.translatesAutoresizingMaskIntoConstraints = NO;
-        _iconView.contentMode = UIViewContentModeScaleAspectFit;
-        _iconView.tintColor = UIColor.whiteColor;
-        [_iconBackground addSubview:_iconView];
-        _titleLabel = [[UILabel alloc] init];
-        _titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        _titleLabel.font = DPOFont(16.0, UIFontWeightMedium);
-        _titleLabel.textColor = UIColor.labelColor;
-        [self.contentView addSubview:_titleLabel];
-        _chevronView = [[UIImageView alloc] initWithImage:
-            [UIImage systemImageNamed:@"chevron.right"
-                    withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:12.0
-                                                                                         weight:UIImageSymbolWeightMedium]]];
-        _chevronView.translatesAutoresizingMaskIntoConstraints = NO;
-        _chevronView.tintColor = DPOColorTertiary();
-        [self.contentView addSubview:_chevronView];
-        _separator = [[UIView alloc] init];
-        _separator.translatesAutoresizingMaskIntoConstraints = NO;
-        _separator.backgroundColor = [DPOColorSeparator() colorWithAlphaComponent:0.35];
-        [self.contentView addSubview:_separator];
-        [NSLayoutConstraint activateConstraints:@[
-            [_iconBackground.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16],
-            [_iconBackground.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
-            [_iconBackground.widthAnchor constraintEqualToConstant:32],
-            [_iconBackground.heightAnchor constraintEqualToConstant:32],
-            [_iconView.centerXAnchor constraintEqualToAnchor:_iconBackground.centerXAnchor],
-            [_iconView.centerYAnchor constraintEqualToAnchor:_iconBackground.centerYAnchor],
-            [_iconView.widthAnchor constraintEqualToConstant:18],
-            [_iconView.heightAnchor constraintEqualToConstant:18],
-            [_titleLabel.leadingAnchor constraintEqualToAnchor:_iconBackground.trailingAnchor constant:13],
-            [_titleLabel.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
-            [_titleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:_chevronView.leadingAnchor constant:-10],
-            [_chevronView.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-16],
-            [_chevronView.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
-            [_chevronView.widthAnchor constraintEqualToConstant:8],
-            [_chevronView.heightAnchor constraintEqualToConstant:14],
-            [_separator.leadingAnchor constraintEqualToAnchor:_titleLabel.leadingAnchor],
-            [_separator.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor],
-            [_separator.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor],
-            [_separator.heightAnchor constraintEqualToConstant:0.5],
-        ]];
-    }
-    return self;
-}
-- (void)configureTitle:(NSString *)title symbol:(NSString *)symbol colors:(NSArray<UIColor *> *)colors last:(BOOL)last {
-    self.titleLabel.text = title;
-    self.iconBackground.backgroundColor = colors.count > 1 ? colors[1] : DPOColorAccent();
-    self.iconView.image = [UIImage systemImageNamed:symbol
-                    withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:16.0
-                                                                                         weight:UIImageSymbolWeightSemibold]];
-    self.separator.hidden = last;
-}
-@end
-
 @interface DPOOrganizerViewController () <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate>
 
 @property (nonatomic, weak) AWESettingBaseViewModel *viewModel;
 
-@property (nonatomic, strong) UIView *heroCard;
-@property (nonatomic, strong) CAGradientLayer *heroGradient;
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UILabel *subtitleLabel;
-@property (nonatomic, strong) DPOGlassCardView *searchContainer;
+@property (nonatomic, strong) UIView *searchContainer;
 @property (nonatomic, strong) UIImageView *searchIcon;
 @property (nonatomic, strong) UITextField *searchField;
 @property (nonatomic, strong) UITableView *tableView;
 @property (nonatomic, strong) DPOEmptyView *emptyView;
 @property (nonatomic, strong) UIView *listPanel;
-@property (nonatomic, strong) UILabel *sectionLabel;
 @property (nonatomic, strong) UILabel *versionLabel;
 
 @property (nonatomic, copy) NSString *query;
@@ -209,7 +71,8 @@
     [super viewDidLoad];
 
     
-    self.view.backgroundColor = DPOPageBackgroundColor();
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+    self.view.backgroundColor = UIColor.clearColor;
     [self dpo_setupGlassBackground];
     [self dpo_setupHeader];
     [self dpo_setupSearch];
@@ -265,31 +128,6 @@
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
     self.navigationController.navigationBarHidden = NO;
-
-    // 返回设置页时，把临时借给插件回调使用的 controllerDelegate 还回去。
-    // 只处理「自己正被弹出」的情况；打开插件子页面时不动，插件可能稍后才用。
-    if (self.isMovingFromParentViewController || self.navigationController == nil) {
-        UIViewController *below = nil;
-        NSArray<UIViewController *> *stack = self.navigationController.viewControllers;
-        for (UIViewController *candidate in stack.reverseObjectEnumerator) {
-            if (candidate != self) {
-                below = candidate;
-                break;
-            }
-        }
-        if (below == nil) below = self.presentingViewController;
-        if (below != nil) {
-            @try {
-                id viewModel = [below valueForKey:@"viewModel"];
-                if (viewModel != nil && [viewModel respondsToSelector:@selector(controllerDelegate)] &&
-                    [viewModel respondsToSelector:@selector(setControllerDelegate:)] &&
-                    [viewModel controllerDelegate] == self) {
-                    [viewModel setControllerDelegate:below];
-                }
-            } @catch (__unused NSException *exception) {
-            }
-        }
-    }
 }
 
 - (void)viewDidAppear:(BOOL)animated {
@@ -319,131 +157,113 @@
 - (void)dpo_setupHeader {
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
 
-    _heroCard = [[UIView alloc] init];
-    _heroCard.translatesAutoresizingMaskIntoConstraints = NO;
-    _heroCard.backgroundColor = UIColor.clearColor;
-    [self.view addSubview:_heroCard];
-
     _titleLabel = [[UILabel alloc] init];
     _titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
     _titleLabel.text = @"DYstorage";
-    _titleLabel.font = [UIFont systemFontOfSize:24.0 weight:UIFontWeightBold];
+    _titleLabel.font = [UIFont systemFontOfSize:19.5 weight:UIFontWeightBold];
     _titleLabel.textColor = UIColor.labelColor;
-    [_heroCard addSubview:_titleLabel];
+    [self.view addSubview:_titleLabel];
 
     _subtitleLabel = [[UILabel alloc] init];
     _subtitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _subtitleLabel.font = DPOFont(13.0, UIFontWeightRegular);
-    _subtitleLabel.textColor = DPOColorTertiary();
-    [_heroCard addSubview:_subtitleLabel];
+    _subtitleLabel.font = DPOFont(10.5, UIFontWeightRegular);
+    _subtitleLabel.textColor = DPOColorSecondary();
+    [self.view addSubview:_subtitleLabel];
 
+    // 刷新按钮已移除：需要重扫时在标题上连点五次进日志页，那里有「重扫」的入口在诊断里。
+    
     [NSLayoutConstraint activateConstraints:@[
-        [_heroCard.topAnchor constraintEqualToAnchor:safe.topAnchor constant:6],
-        [_heroCard.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:20],
-        [_heroCard.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-20],
-        [_heroCard.heightAnchor constraintEqualToConstant:64],
+        [_titleLabel.topAnchor constraintEqualToAnchor:safe.topAnchor constant:2],
+        [_titleLabel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
+        [_titleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-16],
 
-        [_titleLabel.leadingAnchor constraintEqualToAnchor:_heroCard.leadingAnchor],
-        [_titleLabel.topAnchor constraintEqualToAnchor:_heroCard.topAnchor constant:2],
-        [_titleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:_heroCard.trailingAnchor],
-
+        [_subtitleLabel.topAnchor constraintEqualToAnchor:_titleLabel.bottomAnchor constant:1],
         [_subtitleLabel.leadingAnchor constraintEqualToAnchor:_titleLabel.leadingAnchor],
-        [_subtitleLabel.topAnchor constraintEqualToAnchor:_titleLabel.bottomAnchor constant:3],
-        [_subtitleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:_heroCard.trailingAnchor],
+        [_subtitleLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-16],
     ]];
 
+    // 隐藏入口：标题连点五次 → 运行日志（导出 / 清空 / 关闭都在里面）。
     UITapGestureRecognizer *logTap =
         [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(dpo_titleTapped)];
     _titleLabel.userInteractionEnabled = YES;
     [_titleLabel addGestureRecognizer:logTap];
 }
 
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-    if (_heroGradient != nil) _heroGradient.frame = _heroCard.bounds;
-}
-
 - (void)dpo_setupSearch {
-    _searchContainer = [[DPOGlassCardView alloc] initWithCornerRadius:12.0];
+    _searchContainer = [[UIView alloc] init];
     _searchContainer.translatesAutoresizingMaskIntoConstraints = NO;
+    _searchContainer.backgroundColor = UIColor.whiteColor;
+    _searchContainer.layer.cornerRadius = 12.0;
+    _searchContainer.layer.cornerCurve = kCACornerCurveContinuous;
+    _searchContainer.layer.borderWidth = 0.5;
+    _searchContainer.layer.borderColor = [UIColor.blackColor colorWithAlphaComponent:0.05].CGColor;
+    _searchContainer.layer.shadowOpacity = 0.0;
     _searchContainer.isAccessibilityElement = NO;
     [self.view addSubview:_searchContainer];
 
     UIImageSymbolConfiguration *iconConfig =
-        [UIImageSymbolConfiguration configurationWithPointSize:16.0 weight:UIImageSymbolWeightMedium];
+        [UIImageSymbolConfiguration configurationWithPointSize:17.0 weight:UIImageSymbolWeightRegular];
     _searchIcon = [[UIImageView alloc] initWithImage:
                        [UIImage systemImageNamed:@"magnifyingglass" withConfiguration:iconConfig]];
     _searchIcon.translatesAutoresizingMaskIntoConstraints = NO;
     _searchIcon.tintColor = DPOColorTertiary();
     _searchIcon.contentMode = UIViewContentModeScaleAspectFit;
-    [_searchContainer.contentView addSubview:_searchIcon];
+    [_searchContainer addSubview:_searchIcon];
 
     _searchField = [[UITextField alloc] init];
     _searchField.translatesAutoresizingMaskIntoConstraints = NO;
-    _searchField.font = DPOFont(15.5, UIFontWeightRegular);
+    _searchField.font = DPOFont(16.0, UIFontWeightRegular);
     _searchField.textColor = UIColor.labelColor;
     _searchField.attributedPlaceholder =
         [[NSAttributedString alloc] initWithString:@"搜索插件与功能"
                                         attributes:@{ NSForegroundColorAttributeName: DPOColorTertiary() }];
     _searchField.textAlignment = NSTextAlignmentLeft;
-    _searchField.clearButtonMode = UITextFieldViewModeWhileEditing;
-    _searchField.returnKeyType = UIReturnKeySearch;
-    _searchField.delegate = self;
-    [_searchField addTarget:self
-                     action:@selector(dpo_searchChanged:)
-           forControlEvents:UIControlEventEditingChanged];
-    [_searchContainer.contentView addSubview:_searchField];
+    // 搜索功能封存：整条胶囊只做视觉，点一下弹「下次一定」。
+    _searchField.userInteractionEnabled = NO;
+    _searchField.clearButtonMode = UITextFieldViewModeNever;
 
+    UITapGestureRecognizer *searchTap =
+        [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(dpo_showSearchNotice)];
+    [_searchContainer addGestureRecognizer:searchTap];
+    [_searchContainer addSubview:_searchField];
+
+    
     NSLayoutConstraint *searchWidth =
         [_searchContainer.widthAnchor constraintEqualToAnchor:self.view.widthAnchor constant:-32];
     searchWidth.priority = 999;
 
     [NSLayoutConstraint activateConstraints:@[
-        [_searchContainer.topAnchor constraintEqualToAnchor:_heroCard.bottomAnchor constant:12],
+        [_searchContainer.topAnchor constraintEqualToAnchor:_subtitleLabel.bottomAnchor constant:10],
         [_searchContainer.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
         [_searchContainer.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-16],
         [_searchContainer.widthAnchor constraintLessThanOrEqualToConstant:460],
         searchWidth,
         [_searchContainer.heightAnchor constraintEqualToConstant:44],
 
-        [_searchIcon.leadingAnchor constraintEqualToAnchor:_searchContainer.contentView.leadingAnchor constant:14],
-        [_searchIcon.centerYAnchor constraintEqualToAnchor:_searchContainer.contentView.centerYAnchor],
+        [_searchIcon.leadingAnchor constraintEqualToAnchor:_searchContainer.leadingAnchor constant:14],
+        [_searchIcon.centerYAnchor constraintEqualToAnchor:_searchContainer.centerYAnchor],
         [_searchIcon.widthAnchor constraintEqualToConstant:18],
         [_searchIcon.heightAnchor constraintEqualToConstant:18],
 
+        
         [_searchField.leadingAnchor constraintEqualToAnchor:_searchIcon.trailingAnchor constant:8],
-        [_searchField.trailingAnchor constraintEqualToAnchor:_searchContainer.contentView.trailingAnchor constant:-12],
-        [_searchField.topAnchor constraintEqualToAnchor:_searchContainer.contentView.topAnchor],
-        [_searchField.bottomAnchor constraintEqualToAnchor:_searchContainer.contentView.bottomAnchor],
+        [_searchField.trailingAnchor constraintEqualToAnchor:_searchContainer.trailingAnchor constant:-12],
+        [_searchField.topAnchor constraintEqualToAnchor:_searchContainer.topAnchor],
+        [_searchField.bottomAnchor constraintEqualToAnchor:_searchContainer.bottomAnchor],
     ]];
 }
 
 - (void)dpo_setupGlassBackground {
-    self.view.backgroundColor = DPOPageBackgroundColor();
-    DPOParticleBackdropView *backdrop = [[DPOParticleBackdropView alloc] initWithFrame:self.view.bounds];
-    backdrop.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.view addSubview:backdrop];
-    [NSLayoutConstraint activateConstraints:@[
-        [backdrop.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [backdrop.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [backdrop.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [backdrop.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-    ]];
+    // iOS 设置页那套：浅灰底 + 一整块白卡，靠明暗对比分层，不靠毛玻璃。
+    self.view.backgroundColor = UIColor.systemGroupedBackgroundColor;
 }
 
 - (void)dpo_setupTableAndFooter {
-    // 固定宽度圆角白卡：不使用 insetGrouped，避免 iOS 上出现横向偏移/可左右滑动。
-    _sectionLabel = [[UILabel alloc] init];
-    _sectionLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _sectionLabel.text = @"已收纳插件";
-    _sectionLabel.font = DPOFont(13.0, UIFontWeightSemibold);
-    _sectionLabel.textColor = DPOColorSecondary();
-    [self.view addSubview:_sectionLabel];
-
+    // 一整块白卡，里面塞所有行 + 细分隔线
     _listPanel = [[UIView alloc] init];
     _listPanel.translatesAutoresizingMaskIntoConstraints = NO;
-    _listPanel.backgroundColor = DPOColorCard();
-    _listPanel.layer.cornerRadius = 24.0;
+    _listPanel.backgroundColor = UIColor.whiteColor;
+    _listPanel.layer.cornerRadius = 18.0;
     _listPanel.layer.cornerCurve = kCACornerCurveContinuous;
     _listPanel.clipsToBounds = YES;
     [self.view addSubview:_listPanel];
@@ -452,19 +272,20 @@
     _tableView.translatesAutoresizingMaskIntoConstraints = NO;
     _tableView.dataSource = self;
     _tableView.delegate = self;
-    _tableView.backgroundColor = DPOColorCard();
-    _tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
-    _tableView.rowHeight = 60.0;
-    _tableView.estimatedRowHeight = 60.0;
+    _tableView.backgroundColor = UIColor.clearColor;
+    _tableView.separatorStyle = UITableViewCellSeparatorStyleSingleLine;
+    _tableView.separatorColor = [[UIColor separatorColor] colorWithAlphaComponent:0.32];
+    // 左右都缩进：线不顶到卡片右边，看起来才像"内容之间的分隔"而不是"切一刀"
+    _tableView.separatorInset = UIEdgeInsetsMake(0, 46, 0, 16);
+    _tableView.rowHeight = UITableViewAutomaticDimension;
+    _tableView.estimatedRowHeight = 60;
     _tableView.showsVerticalScrollIndicator = NO;
-    _tableView.alwaysBounceHorizontal = NO;
-    _tableView.directionalLockEnabled = YES;
     _tableView.sectionHeaderHeight = 0.01;
-    _tableView.sectionFooterHeight = 0.01;
     if (@available(iOS 15.0, *)) {
+        // iOS 15+ 默认给每个 section 头顶加 ~22pt 留白，正是"上下间距太大"的元凶
         _tableView.sectionHeaderTopPadding = 0;
     }
-    _tableView.contentInset = UIEdgeInsetsMake(0, 0, 0, 0);
+    _tableView.contentInset = UIEdgeInsetsMake(4, 0, 4, 0);
     if (@available(iOS 11.0, *)) {
         _tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     }
@@ -483,15 +304,10 @@
 
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [_sectionLabel.topAnchor constraintEqualToAnchor:_searchContainer.bottomAnchor constant:14],
-        [_sectionLabel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:30],
-        [_sectionLabel.trailingAnchor constraintLessThanOrEqualToAnchor:self.view.trailingAnchor constant:-24],
-        [_sectionLabel.heightAnchor constraintEqualToConstant:20],
-
-        [_listPanel.topAnchor constraintEqualToAnchor:_sectionLabel.bottomAnchor constant:8],
-        [_listPanel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:20],
-        [_listPanel.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-20],
-        [_listPanel.bottomAnchor constraintEqualToAnchor:_versionLabel.topAnchor constant:-12],
+        [_listPanel.topAnchor constraintEqualToAnchor:_searchContainer.bottomAnchor constant:12],
+        [_listPanel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
+        [_listPanel.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16],
+        [_listPanel.bottomAnchor constraintEqualToAnchor:_versionLabel.topAnchor constant:-10],
 
         [_tableView.topAnchor constraintEqualToAnchor:_listPanel.topAnchor],
         [_tableView.leadingAnchor constraintEqualToAnchor:_listPanel.leadingAnchor],
@@ -635,6 +451,12 @@
     [self dismissViewControllerAnimated:YES completion:nil];
 }
 
+- (void)dpo_showSearchNotice {
+    DPOHapticImpact(UIImpactFeedbackStyleLight);
+    [DPOGlassPopup showTitle:@"下次一定"
+                     message:@"搜索功能先封存了，先在下面的插件列表里翻一翻吧。"];
+}
+
 - (void)dpo_titleTapped {
     // 连点五次进日志：刷新/导出/清空都在那一页，主界面不再放按钮。
     static NSInteger taps = 0;
@@ -670,24 +492,15 @@
 }
 
 - (void)dpo_searchChanged:(UITextField *)field {
-    // 搜索不做实时过滤；用户输入并确认后再弹出提示。
-    self.query = @"";
-}
-
-- (void)dpo_showNextTimeAlert {
-    // 沿用原仓库统一的玻璃弹窗样式（可点击“知道啦”或点空白关闭）。
-    [DPOGlassPopup showTitle:@"下次一定"
-                     message:@"搜索功能先封存了，先在下面的插件列表里翻一翻吧。"];
+    self.query = [field.text stringByTrimmingCharactersInSet:
+                     [NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
+    [self dpo_rebuildSearchResults];
+    [self.tableView reloadData];
+    [self dpo_updateEmptyState];
 }
 
 - (BOOL)textFieldShouldReturn:(UITextField *)textField {
-    NSString *text = [textField.text stringByTrimmingCharactersInSet:
-                         [NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
     [textField resignFirstResponder];
-    if (text.length == 0) return YES;
-    textField.text = @"";
-    self.query = @"";
-    [self dpo_showNextTimeAlert];
     return YES;
 }
 
@@ -799,8 +612,9 @@
 }
 
 - (void)dpo_updateEmptyState {
+    self.tableView.backgroundColor = [self dpo_isSearching] ? UIColor.systemGroupedBackgroundColor
+                                                            : UIColor.clearColor;
     if ([self dpo_isSearching]) {
-        self.sectionLabel.hidden = YES;
         BOOL hasHits = self.resultSections.count > 0;
         self.emptyView.hidden = hasHits;
         self.tableView.hidden = !hasHits;
@@ -816,7 +630,6 @@
 
     self.tableView.hidden = NO;
     BOOL empty = (self.visibleGroups.count == 0);
-    self.sectionLabel.hidden = empty;
     self.emptyView.hidden = !empty;
     if (!empty) return;
 
@@ -834,7 +647,7 @@
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
     if ([self dpo_isSearching]) return (NSInteger)self.resultSections.count;
-    return 1;
+    return self.visibleGroups.count > 0 ? 1 : 0;   // 一个面板 = 一个 section
 }
 
 - (DPOPluginGroup *)dpo_groupAtRow:(NSInteger)row {
@@ -860,15 +673,15 @@
         if (section < 0 || (NSUInteger)section >= self.resultSections.count) return 0;
         return (NSInteger)self.resultSections[(NSUInteger)section].features.count;
     }
-    return (NSInteger)self.visibleGroups.count;
+    return self.visibleGroups.count;
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
-    return [self dpo_isSearching] ? 64.0 : 60.0;
+    return [self dpo_isSearching] ? 54.0 : 60.0;
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForFooterInSection:(NSInteger)section {
-    return 6.0;
+    return [self dpo_isSearching] ? 10.0 : 0.0;
 }
 
 - (UIView *)tableView:(UITableView *)tableView viewForFooterInSection:(NSInteger)section {
@@ -878,7 +691,7 @@
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
-    return [self dpo_isSearching] ? 30.0 : 0.01;
+    return [self dpo_isSearching] ? 26.0 : 0.01;
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
@@ -891,9 +704,9 @@
        forSection:(NSInteger)section {
     if (![view isKindOfClass:[UITableViewHeaderFooterView class]]) return;
     UITableViewHeaderFooterView *header = (UITableViewHeaderFooterView *)view;
-    header.textLabel.font = DPOFont(13.0, UIFontWeightSemibold);
-    header.textLabel.textColor = DPOColorSecondary();
-    header.contentView.backgroundColor = UIColor.clearColor;
+    header.textLabel.font = DPOFont(11.0, UIFontWeightMedium);
+    header.textLabel.textColor = DPOColorTertiary();
+    header.contentView.backgroundColor = UIColor.whiteColor;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
