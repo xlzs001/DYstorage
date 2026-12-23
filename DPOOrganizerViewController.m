@@ -27,91 +27,6 @@
 }
 @end
 
-#pragma mark - “下次一定”毛玻璃弹窗
-
-@interface DPONextTimeAlertController : UIViewController {
-    UIView *_shadowHost;
-}
-@end
-
-@implementation DPONextTimeAlertController
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.view.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.14];
-    self.view.opaque = NO;
-
-    _shadowHost = [[UIView alloc] init];
-    _shadowHost.translatesAutoresizingMaskIntoConstraints = NO;
-    _shadowHost.backgroundColor = UIColor.clearColor;
-    _shadowHost.layer.shadowColor = UIColor.blackColor.CGColor;
-    _shadowHost.layer.shadowOpacity = 0.16;
-    _shadowHost.layer.shadowRadius = 26.0;
-    _shadowHost.layer.shadowOffset = CGSizeMake(0.0, 12.0);
-    _shadowHost.userInteractionEnabled = NO;
-    [self.view addSubview:_shadowHost];
-
-    // 与收纳页卡片一致的浅色底，干净、不突兀
-    UIView *card = [[UIView alloc] init];
-    card.translatesAutoresizingMaskIntoConstraints = NO;
-    card.backgroundColor = [UIColor colorWithRed:0.975 green:0.976 blue:0.986 alpha:0.99];
-    card.layer.cornerRadius = 26.0;
-    card.layer.cornerCurve = kCACornerCurveContinuous;
-    card.layer.borderWidth = 1.0;
-    card.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.85].CGColor;
-    card.clipsToBounds = YES;
-    [_shadowHost addSubview:card];
-
-    UILabel *title = [[UILabel alloc] init];
-    title.translatesAutoresizingMaskIntoConstraints = NO;
-    title.text = @"下次一定";
-    title.textAlignment = NSTextAlignmentCenter;
-    title.textColor = [UIColor colorWithWhite:0.07 alpha:1.0];
-    title.font = [UIFont systemFontOfSize:22.0 weight:UIFontWeightBold];
-    [card addSubview:title];
-
-    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-    button.translatesAutoresizingMaskIntoConstraints = NO;
-    [button setTitle:@"OK" forState:UIControlStateNormal];
-    button.titleLabel.font = [UIFont systemFontOfSize:17.0 weight:UIFontWeightSemibold];
-    [button setTitleColor:[UIColor colorWithRed:0.0 green:0.48 blue:1.0 alpha:1.0]
-                 forState:UIControlStateNormal];
-    button.backgroundColor = UIColor.clearColor;
-    button.layer.cornerRadius = 21.0;
-    button.layer.cornerCurve = kCACornerCurveContinuous;
-    [button addTarget:self action:@selector(dpo_dismiss)
-     forControlEvents:UIControlEventTouchUpInside];
-    [card addSubview:button];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [_shadowHost.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [_shadowHost.centerYAnchor constraintEqualToAnchor:self.view.centerYAnchor],
-        [_shadowHost.widthAnchor constraintEqualToConstant:228.0],
-        [_shadowHost.heightAnchor constraintEqualToConstant:138.0],
-        [card.leadingAnchor constraintEqualToAnchor:_shadowHost.leadingAnchor],
-        [card.trailingAnchor constraintEqualToAnchor:_shadowHost.trailingAnchor],
-        [card.topAnchor constraintEqualToAnchor:_shadowHost.topAnchor],
-        [card.bottomAnchor constraintEqualToAnchor:_shadowHost.bottomAnchor],
-        [title.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
-        [title.trailingAnchor constraintEqualToAnchor:card.trailingAnchor],
-        [title.centerYAnchor constraintEqualToAnchor:card.topAnchor constant:44.0],
-        [button.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:38.0],
-        [button.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-38.0],
-        [button.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-8.0],
-        [button.heightAnchor constraintEqualToConstant:42.0],
-    ]];
-}
-
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-    _shadowHost.layer.shadowPath =
-        [UIBezierPath bezierPathWithRoundedRect:_shadowHost.bounds cornerRadius:26.0].CGPath;
-}
-
-- (void)dpo_dismiss {
-    [self dismissViewControllerAnimated:YES completion:nil];
-}
-@end
-
 #pragma mark - 背景粒子
 
 @interface DPOParticleBackdropView : UIView
@@ -760,10 +675,9 @@
 }
 
 - (void)dpo_showNextTimeAlert {
-    DPONextTimeAlertController *alert = [[DPONextTimeAlertController alloc] init];
-    alert.modalPresentationStyle = UIModalPresentationOverFullScreen;
-    alert.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
-    [self presentViewController:alert animated:YES completion:nil];
+    // 沿用原仓库统一的玻璃弹窗样式（可点击“知道啦”或点空白关闭）。
+    [DPOGlassPopup showTitle:@"下次一定"
+                     message:@"搜索功能先封存了，先在下面的插件列表里翻一翻吧。"];
 }
 
 - (BOOL)textFieldShouldReturn:(UITextField *)textField {

@@ -7,7 +7,7 @@
 
 NSString *const DPOEntryIdentifier = @"com.dpo.pluginnest.entry";
 NSString *const DPOEntryTitle = @"插件";
-NSString *const DPOBuildVersion = @"1.1.99";
+NSString *const DPOBuildVersion = @"1.2.0";
 
 #pragma mark - 类查找
 
