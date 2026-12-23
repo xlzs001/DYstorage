@@ -158,7 +158,7 @@
     self.iconView.image = [UIImage systemImageNamed:symbol
                     withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:16.0
                                                                                          weight:UIImageSymbolWeightSemibold]];
-    self.separator.hidden = YES;
+    self.separator.hidden = last;
 }
 @end
 

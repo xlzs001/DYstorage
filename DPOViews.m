@@ -155,8 +155,6 @@
         [_separator.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor],
         [_separator.heightAnchor constraintEqualToConstant:0.5],
     ]];
-    // 插件功能列表不显示上下分割线
-    _separator.hidden = YES;
 }
 
 - (void)prepareForReuse {
@@ -207,8 +205,8 @@
     BOOL showsSwitch = feature.isSwitch && !feature.isDeep && feature.item != nil;
     self.switchView.hidden = !showsSwitch;
     self.chevronView.hidden = showsSwitch;
-    self.selectionStyle = showsSwitch ? UITableViewCellSelectionStyleNone
-                                      : UITableViewCellSelectionStyleDefault;
+    // 点击插件行时不显示选中高亮/分割效果
+    self.selectionStyle = UITableViewCellSelectionStyleNone;
 
     self.trailingToChevron.active = !showsSwitch;
     self.trailingToSwitch.active = showsSwitch;
@@ -590,7 +588,8 @@ static UIImage *DPOClownIcon(CGFloat size) {
     if (self) {
         self.backgroundColor = DPOColorCard();
         self.contentView.backgroundColor = DPOColorCard();
-        self.selectionStyle = UITableViewCellSelectionStyleDefault;
+        // 点击插件行进入插件时，不显示选中高亮
+        self.selectionStyle = UITableViewCellSelectionStyleNone;
 
         _iconBackground = [[UIView alloc] init];
         _iconBackground.translatesAutoresizingMaskIntoConstraints = NO;
@@ -918,7 +917,7 @@ static __weak UIView *DPOCurrentGlassPopup = nil;
     if (self) {
         self.backgroundColor = DPOColorCard();
         self.contentView.backgroundColor = DPOColorCard();
-        self.selectionStyle = UITableViewCellSelectionStyleDefault;
+        self.selectionStyle = UITableViewCellSelectionStyleNone;
         [self dpo_setup];
     }
     return self;
