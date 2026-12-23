@@ -4,6 +4,68 @@
 #import "DPOTheme.h"
 #import "DPORuntime.h"
 
+#pragma mark - DPOGlassCardView
+
+@interface DPOGlassCardView ()
+@property (nonatomic, strong) UIView *outputView;
+@property (nonatomic, assign) CGFloat cornerRadius;
+@end
+
+@implementation DPOGlassCardView
+
+- (instancetype)initWithCornerRadius:(CGFloat)cornerRadius {
+    self = [super initWithFrame:CGRectZero];
+    if (self) {
+        _cornerRadius = cornerRadius;
+        self.backgroundColor = DPOColorCard();
+        self.layer.cornerRadius = cornerRadius;
+        self.layer.cornerCurve = kCACornerCurveContinuous;
+        self.layer.borderWidth = 0.6;
+        self.layer.borderColor = DPOGlassBorderColor().CGColor;
+        self.layer.masksToBounds = YES;
+
+        _outputView = [[UIView alloc] init];
+        _outputView.translatesAutoresizingMaskIntoConstraints = NO;
+        _outputView.backgroundColor = UIColor.clearColor;
+        [self addSubview:_outputView];
+        [NSLayoutConstraint activateConstraints:@[
+            [_outputView.topAnchor constraintEqualToAnchor:self.topAnchor],
+            [_outputView.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+            [_outputView.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+            [_outputView.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+        ]];
+        [self setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisVertical];
+    }
+    return self;
+}
+
+- (UIView *)contentView {
+    return self.outputView;
+}
+
+- (void)setTintHighlighted:(BOOL)highlighted {
+    _tintHighlighted = highlighted;
+    self.backgroundColor = highlighted ? [UIColor.labelColor colorWithAlphaComponent:0.05]
+                                       : DPOColorCard();
+}
+
+@end
+
+#pragma mark - DPOBackgroundView
+
+@implementation DPOBackgroundView
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.userInteractionEnabled = NO;
+        self.backgroundColor = DPOPageBackgroundColor();
+    }
+    return self;
+}
+
+@end
+
 #pragma mark - DPOFeatureCell
 
 @interface DPOFeatureCell ()
@@ -14,6 +76,7 @@
 @property (nonatomic, strong) UIImageView *chevronView;
 @property (nonatomic, strong) NSLayoutConstraint *trailingToChevron;
 @property (nonatomic, strong) NSLayoutConstraint *trailingToSwitch;
+@property (nonatomic, strong) UIView *separator;
 @end
 
 @implementation DPOFeatureCell
@@ -21,8 +84,8 @@
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
     self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
     if (self) {
-        self.backgroundColor = [UIColor.whiteColor colorWithAlphaComponent:0.58];
-        self.contentView.backgroundColor = UIColor.clearColor;
+        self.backgroundColor = DPOColorCard();
+        self.contentView.backgroundColor = DPOColorCard();
         [self dpo_setup];
     }
     return self;
@@ -31,7 +94,7 @@
 - (void)dpo_setup {
     _titleLabel = [[UILabel alloc] init];
     _titleLabel.numberOfLines = 0;
-    _titleLabel.font = DPOFont(16, UIFontWeightRegular);
+    _titleLabel.font = DPOFont(16, UIFontWeightSemibold);
     _titleLabel.textColor = UIColor.labelColor;
 
     _subtitleLabel = [[UILabel alloc] init];
@@ -46,11 +109,14 @@
     _stackView.translatesAutoresizingMaskIntoConstraints = NO;
     [self.contentView addSubview:_stackView];
 
-    _chevronView = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right"]];
+    _chevronView = [[UIImageView alloc] initWithImage:
+        [UIImage systemImageNamed:@"chevron.right"
+                withConfiguration:[UIImageSymbolConfiguration
+                                     configurationWithPointSize:12.0
+                                     weight:UIImageSymbolWeightMedium]]];
     _chevronView.tintColor = DPOColorTertiary();
     _chevronView.contentMode = UIViewContentModeScaleAspectFit;
     _chevronView.translatesAutoresizingMaskIntoConstraints = NO;
-    [_chevronView setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [self.contentView addSubview:_chevronView];
 
     _switchView = [[UISwitch alloc] init];
@@ -60,7 +126,11 @@
           forControlEvents:UIControlEventValueChanged];
     [self.contentView addSubview:_switchView];
 
-    UILayoutGuide *margins = self.contentView.layoutMarginsGuide;
+    _separator = [[UIView alloc] init];
+    _separator.translatesAutoresizingMaskIntoConstraints = NO;
+    _separator.backgroundColor = [DPOColorSeparator() colorWithAlphaComponent:0.12];
+    [self.contentView addSubview:_separator];
+
     _trailingToChevron = [_stackView.trailingAnchor constraintLessThanOrEqualToAnchor:_chevronView.leadingAnchor
                                                                             constant:-10];
     _trailingToSwitch = [_stackView.trailingAnchor constraintLessThanOrEqualToAnchor:_switchView.leadingAnchor
@@ -68,50 +138,30 @@
     _trailingToChevron.active = YES;
 
     [NSLayoutConstraint activateConstraints:@[
-        [_stackView.topAnchor constraintEqualToAnchor:margins.topAnchor constant:1],
-        [_stackView.bottomAnchor constraintEqualToAnchor:margins.bottomAnchor constant:-1],
+        [_stackView.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:11],
+        [_stackView.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor constant:-11],
         [_stackView.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16],
 
         [_chevronView.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-16],
         [_chevronView.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
-        [_chevronView.widthAnchor constraintEqualToConstant:9],
-        [_chevronView.heightAnchor constraintEqualToConstant:15],
+        [_chevronView.widthAnchor constraintEqualToConstant:8],
+        [_chevronView.heightAnchor constraintEqualToConstant:14],
 
         [_switchView.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-16],
         [_switchView.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
-    ]];
 
-    
-    self.contentView.layoutMargins = UIEdgeInsetsMake(11, 0, 11, 0);
+        [_separator.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16],
+        [_separator.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor],
+        [_separator.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor],
+        [_separator.heightAnchor constraintEqualToConstant:0.5],
+    ]];
 }
 
 - (void)prepareForReuse {
     [super prepareForReuse];
-    self.contentView.transform = CGAffineTransformIdentity;
     self.onSwitchChange = nil;
     self.subtitleLabel.hidden = YES;
     self.accessoryType = UITableViewCellAccessoryNone;
-}
-
-- (void)layoutSubviews {
-    [super layoutSubviews];
-
-    if (!self.cardStyle) {
-        self.contentView.layer.cornerRadius = 0;
-        self.contentView.layer.borderWidth = 0;
-        self.contentView.backgroundColor = UIColor.clearColor;
-        self.contentView.clipsToBounds = NO;
-        return;
-    }
-
-    
-    self.contentView.frame = UIEdgeInsetsInsetRect(self.bounds, UIEdgeInsetsMake(3.0, 16.0, 3.0, 16.0));
-    self.contentView.layer.cornerRadius = 18.0;
-    self.contentView.layer.cornerCurve = kCACornerCurveContinuous;
-    self.contentView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.16];
-    self.contentView.layer.borderWidth = 0.5;
-    self.contentView.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.25].CGColor;
-    self.contentView.clipsToBounds = YES;
 }
 
 - (void)configureWithFeature:(DPOFeature *)feature
@@ -121,14 +171,14 @@
 
     NSMutableAttributedString *title = [[NSMutableAttributedString alloc] initWithString:feature.title ?: @""];
     [title addAttributes:@{
-        NSFontAttributeName: DPOFont(16, UIFontWeightRegular),
+        NSFontAttributeName: DPOFont(16, UIFontWeightSemibold),
         NSForegroundColorAttributeName: UIColor.labelColor,
     } range:NSMakeRange(0, title.length)];
 
     NSRange match = DPOMatchRangeInString(feature.title, query);
     if (match.location != NSNotFound) {
         [title addAttributes:@{
-            NSFontAttributeName: DPOFont(16, UIFontWeightSemibold),
+            NSFontAttributeName: DPOFont(16, UIFontWeightBold),
             NSForegroundColorAttributeName: DPOColorAccent(),
         } range:match];
     }
@@ -170,21 +220,6 @@
     if (self.onSwitchChange) self.onSwitchChange(self.switchView.isOn);
 }
 
-- (void)setHighlighted:(BOOL)highlighted animated:(BOOL)animated {
-    [super setHighlighted:highlighted animated:animated];
-    if (self.switchView.hidden == NO) return;   
-
-    [UIView animateWithDuration:0.18
-                          delay:0
-                        options:UIViewAnimationOptionBeginFromCurrentState |
-                                UIViewAnimationOptionAllowUserInteraction |
-                                UIViewAnimationOptionCurveEaseOut
-                     animations:^{
-        self.contentView.transform = highlighted ? CGAffineTransformMakeScale(0.982, 0.982)
-                                                 : CGAffineTransformIdentity;
-    } completion:nil];
-}
-
 @end
 
 #pragma mark - DPOPluginHeaderView
@@ -204,7 +239,7 @@
 - (instancetype)initWithFrame:(CGRect)frame {
     self = [super initWithFrame:frame];
     if (self) {
-        self.backgroundColor = DPOColorBackground();
+        self.backgroundColor = UIColor.clearColor;
         [self dpo_setup];
     }
     return self;
@@ -411,12 +446,30 @@ static __weak UIView *DPOCurrentToast = nil;
 
         UIView *pill = [[UIView alloc] init];
         pill.translatesAutoresizingMaskIntoConstraints = NO;
-        pill.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.92];
-        pill.layer.cornerRadius = 18;
-        pill.layer.cornerCurve = kCACornerCurveContinuous;
+        pill.backgroundColor = UIColor.clearColor;
+        pill.layer.shadowColor = UIColor.blackColor.CGColor;
+        pill.layer.shadowOpacity = 0.22;
+        pill.layer.shadowRadius = 16.0;
+        pill.layer.shadowOffset = CGSizeMake(0, 6);
         pill.userInteractionEnabled = NO;
         pill.alpha = 0;
         pill.transform = CGAffineTransformMakeScale(0.94, 0.94);
+
+        UIVisualEffectView *blur = [[UIVisualEffectView alloc]
+            initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
+        blur.translatesAutoresizingMaskIntoConstraints = NO;
+        blur.layer.cornerRadius = 18;
+        blur.layer.cornerCurve = kCACornerCurveContinuous;
+        blur.clipsToBounds = YES;
+        blur.layer.borderWidth = 0.8;
+        blur.layer.borderColor = [UIColor.whiteColor colorWithAlphaComponent:0.16].CGColor;
+        [pill addSubview:blur];
+
+        UIView *tint = [[UIView alloc] init];
+        tint.translatesAutoresizingMaskIntoConstraints = NO;
+        tint.backgroundColor = [UIColor colorWithWhite:0.05 alpha:0.48];
+        tint.userInteractionEnabled = NO;
+        [blur.contentView addSubview:tint];
 
         UILabel *label = [[UILabel alloc] init];
         label.translatesAutoresizingMaskIntoConstraints = NO;
@@ -425,16 +478,26 @@ static __weak UIView *DPOCurrentToast = nil;
         label.textColor = UIColor.whiteColor;
         label.numberOfLines = 0;
         label.textAlignment = NSTextAlignmentCenter;
-        [pill addSubview:label];
+        [blur.contentView addSubview:label];
 
         [window addSubview:pill];
         DPOCurrentToast = pill;
 
         [NSLayoutConstraint activateConstraints:@[
-            [label.leadingAnchor constraintEqualToAnchor:pill.leadingAnchor constant:14],
-            [label.trailingAnchor constraintEqualToAnchor:pill.trailingAnchor constant:-14],
-            [label.topAnchor constraintEqualToAnchor:pill.topAnchor constant:9],
-            [label.bottomAnchor constraintEqualToAnchor:pill.bottomAnchor constant:-9],
+            [blur.topAnchor constraintEqualToAnchor:pill.topAnchor],
+            [blur.bottomAnchor constraintEqualToAnchor:pill.bottomAnchor],
+            [blur.leadingAnchor constraintEqualToAnchor:pill.leadingAnchor],
+            [blur.trailingAnchor constraintEqualToAnchor:pill.trailingAnchor],
+
+            [tint.topAnchor constraintEqualToAnchor:blur.contentView.topAnchor],
+            [tint.bottomAnchor constraintEqualToAnchor:blur.contentView.bottomAnchor],
+            [tint.leadingAnchor constraintEqualToAnchor:blur.contentView.leadingAnchor],
+            [tint.trailingAnchor constraintEqualToAnchor:blur.contentView.trailingAnchor],
+
+            [label.leadingAnchor constraintEqualToAnchor:blur.contentView.leadingAnchor constant:14],
+            [label.trailingAnchor constraintEqualToAnchor:blur.contentView.trailingAnchor constant:-14],
+            [label.topAnchor constraintEqualToAnchor:blur.contentView.topAnchor constant:9],
+            [label.bottomAnchor constraintEqualToAnchor:blur.contentView.bottomAnchor constant:-9],
 
             [pill.centerXAnchor constraintEqualToAnchor:window.centerXAnchor],
             [pill.bottomAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.bottomAnchor constant:-72],
@@ -466,17 +529,55 @@ static __weak UIView *DPOCurrentToast = nil;
 
 #pragma mark - 插件卡片行
 
+
+static UIImage *DPOClownIcon(CGFloat size) {
+    CGSize canvas = CGSizeMake(size, size);
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.opaque = NO;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:canvas format:format];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        CGContextRef c = ctx.CGContext;
+        CGFloat s = size;
+        // 白色脸盘 + 黑描边
+        [[UIColor colorWithWhite:0.98 alpha:1.0] setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(s * 0.16, s * 0.20, s * 0.68, s * 0.68)] fill];
+        [[UIColor colorWithWhite:0.05 alpha:1.0] setStroke];
+        UIBezierPath *outline = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(s * 0.16, s * 0.20, s * 0.68, s * 0.68)];
+        outline.lineWidth = MAX(1.0, s * 0.055);
+        [outline stroke];
+        // 两侧黑色头发
+        [[UIColor colorWithWhite:0.05 alpha:1.0] setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(s * 0.05, s * 0.34, s * 0.20, s * 0.26)] fill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(s * 0.75, s * 0.34, s * 0.20, s * 0.26)] fill];
+        // 眼睛
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(s * 0.33, s * 0.40, s * 0.10, s * 0.12)] fill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(s * 0.57, s * 0.40, s * 0.10, s * 0.12)] fill];
+        // 灰色圆鼻子
+        [[UIColor colorWithWhite:0.45 alpha:1.0] setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(s * 0.44, s * 0.53, s * 0.12, s * 0.12)] fill];
+        // 微笑
+        [[UIColor colorWithWhite:0.05 alpha:1.0] setStroke];
+        UIBezierPath *smile = [UIBezierPath bezierPathWithArcCenter:CGPointMake(s * 0.50, s * 0.62)
+                                                            radius:s * 0.22
+                                                        startAngle:0.20 * M_PI
+                                                          endAngle:0.80 * M_PI
+                                                         clockwise:YES];
+        smile.lineWidth = MAX(1.0, s * 0.045);
+        [smile stroke];
+        (void)c;
+    }];
+}
+
 @interface DPOPluginGroupCell ()
-@property (nonatomic, strong) UIView *cardView;
 @property (nonatomic, strong) UIView *iconBackground;
 @property (nonatomic, strong) UIImageView *iconView;
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UILabel *versionLabel;
 @property (nonatomic, strong) UILabel *subtitleLabel;
 @property (nonatomic, strong) UIImageView *chevronView;
-@property (nonatomic, strong) UIButton *openButton;
 @property (nonatomic, strong) UIStackView *textStack;
 @property (nonatomic, strong) UIStackView *rowStack;
+@property (nonatomic, strong) UIView *separator;
 @property (nonatomic, assign) BOOL openable;
 @end
 
@@ -485,27 +586,16 @@ static __weak UIView *DPOCurrentToast = nil;
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
     self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
     if (self) {
-        self.backgroundColor = UIColor.clearColor;
-        self.contentView.backgroundColor = UIColor.clearColor;
-        self.selectionStyle = UITableViewCellSelectionStyleNone;
-
-        
-        _cardView = [[UIView alloc] init];
-        _cardView.translatesAutoresizingMaskIntoConstraints = NO;
-        // 整块面板模式：行本身不再有卡片，只负责排版（原来的一卡一行已废弃）
-        _cardView.backgroundColor = UIColor.clearColor;
-        _cardView.layer.cornerRadius = 0.0;
-        _cardView.layer.borderWidth = 0.0;
-        _cardView.layer.shadowOpacity = 0.0;
-        _cardView.clipsToBounds = NO;
-        [self.contentView addSubview:_cardView];
+        self.backgroundColor = DPOColorCard();
+        self.contentView.backgroundColor = DPOColorCard();
+        self.selectionStyle = UITableViewCellSelectionStyleDefault;
 
         _iconBackground = [[UIView alloc] init];
         _iconBackground.translatesAutoresizingMaskIntoConstraints = NO;
-        _iconBackground.layer.cornerRadius = 11.0;
+        _iconBackground.layer.cornerRadius = 9.0;
         _iconBackground.layer.cornerCurve = kCACornerCurveContinuous;
         _iconBackground.clipsToBounds = YES;
-        [_cardView addSubview:_iconBackground];
+        [self.contentView addSubview:_iconBackground];
 
         _iconView = [[UIImageView alloc] init];
         _iconView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -515,15 +605,13 @@ static __weak UIView *DPOCurrentToast = nil;
 
         _titleLabel = [[UILabel alloc] init];
         _titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        _titleLabel.font = DPOFont(14.5, UIFontWeightSemibold);
+        _titleLabel.font = DPOFont(13.5, UIFontWeightMedium);
         _titleLabel.textColor = UIColor.labelColor;
-        _titleLabel.textAlignment = NSTextAlignmentLeft;
         _titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
 
-        
         _versionLabel = [[UILabel alloc] init];
         _versionLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        _versionLabel.font = DPOFontMonospaced(10.5, UIFontWeightMedium);
+        _versionLabel.font = DPOFontMonospaced(11.0, UIFontWeightMedium);
         _versionLabel.textColor = DPOColorTertiary();
         _versionLabel.textAlignment = NSTextAlignmentRight;
         [_versionLabel setContentCompressionResistancePriority:UILayoutPriorityRequired
@@ -531,57 +619,40 @@ static __weak UIView *DPOCurrentToast = nil;
 
         _subtitleLabel = [[UILabel alloc] init];
         _subtitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-        _subtitleLabel.font = DPOFont(10.5, UIFontWeightRegular);
+        _subtitleLabel.font = DPOFont(12.0, UIFontWeightRegular);
         _subtitleLabel.textColor = DPOColorSecondary();
-        _subtitleLabel.textAlignment = NSTextAlignmentLeft;
         _subtitleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
 
-        _chevronView = [[UIImageView alloc] init];
+        _chevronView = [[UIImageView alloc] initWithImage:
+            [UIImage systemImageNamed:@"chevron.right"
+                    withConfiguration:[UIImageSymbolConfiguration
+                                         configurationWithPointSize:12.0
+                                         weight:UIImageSymbolWeightMedium]]];
         _chevronView.translatesAutoresizingMaskIntoConstraints = NO;
-        _chevronView.image = [UIImage systemImageNamed:@"chevron.right"];
-        _chevronView.tintColor = [UIColor.tertiaryLabelColor colorWithAlphaComponent:0.6];
+        _chevronView.tintColor = DPOColorTertiary();
         _chevronView.contentMode = UIViewContentModeScaleAspectFit;
-        [_cardView addSubview:_chevronView];
+        [self.contentView addSubview:_chevronView];
 
-        _openButton = [UIButton buttonWithType:UIButtonTypeSystem];
-        _openButton.translatesAutoresizingMaskIntoConstraints = NO;
-        _openButton.titleLabel.font = DPOFont(11.0, UIFontWeightMedium);
-        _openButton.layer.cornerRadius = 11.0;
-        _openButton.layer.cornerCurve = kCACornerCurveContinuous;
-        _openButton.clipsToBounds = YES;
-        [_openButton addTarget:self action:@selector(dpo_openTapped) forControlEvents:UIControlEventTouchUpInside];
-        [_cardView addSubview:_openButton];
-
-        
         _textStack = [[UIStackView alloc] initWithArrangedSubviews:@[ _titleLabel, _subtitleLabel ]];
+        _textStack.translatesAutoresizingMaskIntoConstraints = NO;
         _textStack.axis = UILayoutConstraintAxisVertical;
         _textStack.alignment = UIStackViewAlignmentLeading;
-        _textStack.spacing = 1.0;
+        _textStack.spacing = 2.0;
 
-        _rowStack = [[UIStackView alloc] initWithArrangedSubviews:@[ _iconBackground, _textStack ]];
+        _rowStack = [[UIStackView alloc] initWithArrangedSubviews:@[ _iconBackground, _titleLabel ]];
         _rowStack.translatesAutoresizingMaskIntoConstraints = NO;
         _rowStack.axis = UILayoutConstraintAxisHorizontal;
         _rowStack.alignment = UIStackViewAlignmentCenter;
-        _rowStack.spacing = 10.0;
-        [_cardView addSubview:_rowStack];
-        [_cardView addSubview:_versionLabel];
+        _rowStack.spacing = 13.0;
+        [self.contentView addSubview:_rowStack];
+        [self.contentView addSubview:_versionLabel];
 
-        
-        NSLayoutConstraint *cardWidth =
-            [_cardView.widthAnchor constraintEqualToAnchor:self.contentView.widthAnchor constant:-32];
-        cardWidth.priority = 999;
+        _separator = [[UIView alloc] init];
+        _separator.translatesAutoresizingMaskIntoConstraints = NO;
+        _separator.backgroundColor = [DPOColorSeparator() colorWithAlphaComponent:0.12];
+        [self.contentView addSubview:_separator];
 
         [NSLayoutConstraint activateConstraints:@[
-            [_cardView.topAnchor constraintEqualToAnchor:self.contentView.topAnchor],
-            [_cardView.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor],
-            [_cardView.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor],
-            [_cardView.trailingAnchor constraintLessThanOrEqualToAnchor:self.contentView.trailingAnchor],
-            [_cardView.widthAnchor constraintLessThanOrEqualToConstant:460],
-            cardWidth,
-
-            // 图标是 _rowStack 的 arrangedSubview，横向位置由 stack 的 leading 决定。
-            // 这里不能再给 icon 单独钉一条 leading，否则 16 与 stack 的 16 冲突时会
-            // 触发 UITableViewCell 每次布局的 "Unable to simultaneously satisfy constraints"。
             [_iconBackground.widthAnchor constraintEqualToConstant:34],
             [_iconBackground.heightAnchor constraintEqualToConstant:34],
 
@@ -590,23 +661,22 @@ static __weak UIView *DPOCurrentToast = nil;
             [_iconView.widthAnchor constraintEqualToConstant:18],
             [_iconView.heightAnchor constraintEqualToConstant:18],
 
-            
-            [_rowStack.leadingAnchor constraintEqualToAnchor:_cardView.leadingAnchor constant:16],
-            [_rowStack.centerYAnchor constraintEqualToAnchor:_cardView.centerYAnchor],
+            [_rowStack.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16],
+            [_rowStack.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
             [_rowStack.trailingAnchor constraintLessThanOrEqualToAnchor:_versionLabel.leadingAnchor constant:-10],
 
-            [_versionLabel.trailingAnchor constraintEqualToAnchor:_cardView.trailingAnchor constant:-12],
-            [_versionLabel.centerYAnchor constraintEqualToAnchor:_cardView.centerYAnchor],
+            [_versionLabel.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-18],
+            [_versionLabel.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
 
-            [_chevronView.trailingAnchor constraintEqualToAnchor:_cardView.trailingAnchor constant:-12],
-            [_chevronView.centerYAnchor constraintEqualToAnchor:_cardView.centerYAnchor],
-            [_chevronView.widthAnchor constraintEqualToConstant:7],
-            [_chevronView.heightAnchor constraintEqualToConstant:12],
+            [_chevronView.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-16],
+            [_chevronView.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
+            [_chevronView.widthAnchor constraintEqualToConstant:8],
+            [_chevronView.heightAnchor constraintEqualToConstant:14],
 
-            [_openButton.trailingAnchor constraintEqualToAnchor:_chevronView.leadingAnchor constant:-8],
-            [_openButton.centerYAnchor constraintEqualToAnchor:_cardView.centerYAnchor],
-            [_openButton.widthAnchor constraintEqualToConstant:50],
-            [_openButton.heightAnchor constraintEqualToConstant:24],
+            [_separator.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:63],
+            [_separator.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor],
+            [_separator.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor],
+            [_separator.heightAnchor constraintEqualToConstant:0.5],
         ]];
     }
     return self;
@@ -616,7 +686,6 @@ static __weak UIView *DPOCurrentToast = nil;
     NSString *name = group.name.length > 0 ? group.name : @"未命名插件";
     self.titleLabel.text = name;
 
-    
     NSString *versionText = group.version.length > 0
                                 ? [NSString stringWithFormat:@"v%@", group.version]
                                 : @"";
@@ -628,34 +697,24 @@ static __weak UIView *DPOCurrentToast = nil;
         NSString *title = [feature.title stringByTrimmingCharactersInSet:
                                [NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (title.length == 0) continue;
-        if ([title caseInsensitiveCompare:name] == NSOrderedSame) continue;   
+        if ([title caseInsensitiveCompare:name] == NSOrderedSame) continue;
         if ([titles containsObject:title]) continue;
         [titles addObject:title];
         if (titles.count >= 2) break;
     }
-    
-    self.subtitleLabel.text = [titles componentsJoinedByString:@" / "];
-    self.subtitleLabel.hidden = (titles.count == 0);
+    self.subtitleLabel.text = [titles componentsJoinedByString:@" · "];
+    self.subtitleLabel.hidden = YES;
 
     NSUInteger seed = labs((long)[group.imagePath hash]) + group.name.length;
     NSArray<UIColor *> *colors = DPOAvatarColors(seed);
 
-    UIImage *pluginIcon = nil;
-    if (group.iconName.length > 0) {
-        pluginIcon = [UIImage imageNamed:group.iconName];
-    }
-    if (pluginIcon != nil) {
-        self.iconBackground.backgroundColor = UIColor.clearColor;
-        self.iconView.image = pluginIcon;
-        self.iconView.tintColor = nil;
-        self.iconView.contentMode = UIViewContentModeScaleAspectFit;
-    } else {
-        
-        UIColor *fill = colors.count > 1 ? colors[1] : colors.firstObject;
-        self.iconBackground.backgroundColor = fill ?: DPOColorAccent();
-        self.iconView.image = [UIImage systemImageNamed:@"puzzlepiece.extension.fill"];
-        self.iconView.tintColor = UIColor.whiteColor;
-    }
+    (void)colors;
+    // 统一使用黑白小丑图标
+    self.iconBackground.backgroundColor = [UIColor colorWithWhite:0.96 alpha:1.0];
+    self.iconBackground.layer.borderWidth = 0.6;
+    self.iconBackground.layer.borderColor = [DPOColorSeparator() colorWithAlphaComponent:0.5].CGColor;
+    self.iconView.image = DPOClownIcon(24.0);
+    self.iconView.tintColor = nil;
 
     BOOL openable = NO;
     for (DPOFeature *feature in group.features) {
@@ -665,67 +724,15 @@ static __weak UIView *DPOCurrentToast = nil;
         }
     }
     self.openable = openable;
-    
-    self.openButton.hidden = YES;
     self.chevronView.hidden = YES;
-    [self.openButton setTitle:(openable ? @"打开" : @"不可用") forState:UIControlStateNormal];
-    self.openButton.enabled = openable;
-    self.openButton.backgroundColor = openable
-        ? [DPOColorAccent() colorWithAlphaComponent:0.14]
-        : [[UIColor tertiarySystemFillColor] colorWithAlphaComponent:0.7];
-    [self.openButton setTitleColor:(openable ? DPOColorAccent() : DPOColorTertiary())
-                          forState:UIControlStateNormal];
-
     self.chevronView.transform = expanded ? CGAffineTransformMakeRotation(M_PI_2)
                                           : CGAffineTransformIdentity;
 }
 
-- (void)dpo_openTapped {
-    if (self.openable && self.onOpen) self.onOpen();
-}
-
 - (void)prepareForReuse {
     [super prepareForReuse];
-    self.onOpen = nil;
-    self.cardView.alpha = 1.0;
-    self.cardView.transform = CGAffineTransformIdentity;
-    // 面板模式下卡片本身必须透明，否则复用的 cell 会把整行刷成白块
-    self.cardView.backgroundColor = UIColor.clearColor;
     self.subtitleLabel.hidden = NO;
     self.versionLabel.hidden = NO;
-}
-
-- (void)layoutSubviews {
-    [super layoutSubviews];
-
-    
-    CGRect cardBounds = self.cardView.bounds;
-    if (cardBounds.size.width > 0.0 && cardBounds.size.height > 0.0) {
-        self.cardView.layer.shadowPath =
-            [UIBezierPath bezierPathWithRoundedRect:cardBounds cornerRadius:16.0].CGPath;
-    } else {
-        self.cardView.layer.shadowPath = nil;
-    }
-}
-
-- (void)setHighlighted:(BOOL)highlighted animated:(BOOL)animated {
-    [super setHighlighted:highlighted animated:animated];
-
-    
-    BOOL reduced = UIAccessibilityIsReduceMotionEnabled();
-    CGAffineTransform transform = CGAffineTransformIdentity;
-    if (highlighted && !reduced) transform = CGAffineTransformMakeScale(0.985, 0.985);
-    UIColor *fill = highlighted ? [UIColor colorWithWhite:1.0 alpha:0.16] : UIColor.clearColor;
-
-    if (reduced) {
-        self.cardView.transform = transform;
-        self.cardView.backgroundColor = fill;
-        return;
-    }
-    [UIView animateWithDuration:0.18 animations:^{
-        self.cardView.transform = transform;
-        self.cardView.backgroundColor = fill;
-    }];
 }
 
 @end
@@ -771,20 +778,20 @@ static __weak UIView *DPOCurrentGlassPopup = nil;
         card.transform = CGAffineTransformMakeScale(0.9, 0.9);
         [overlay addSubview:card];
 
-        UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:
-            [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialLight]];
+        UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:DPOGlassBlurEffect()];
         glass.translatesAutoresizingMaskIntoConstraints = NO;
         glass.layer.cornerRadius = 26.0;
         glass.layer.cornerCurve = kCACornerCurveContinuous;
         glass.clipsToBounds = YES;
-        glass.layer.borderWidth = 1.0 / UIScreen.mainScreen.scale;
-        glass.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.62].CGColor;
+        glass.layer.borderWidth = 0.8;
+        glass.layer.borderColor = DPOGlassBorderColor().CGColor;
         [card addSubview:glass];
+        DPOApplyGlassEffect(glass);
 
         // 清透感：极淡白 tint
         UIView *tint = [[UIView alloc] init];
         tint.translatesAutoresizingMaskIntoConstraints = NO;
-        tint.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
+        tint.backgroundColor = DPOGlassFillColor();
         tint.userInteractionEnabled = NO;
         [glass.contentView addSubview:tint];
 
@@ -894,7 +901,6 @@ static __weak UIView *DPOCurrentGlassPopup = nil;
 #pragma mark - 搜索结果行
 
 @interface DPOResultCell ()
-@property (nonatomic, strong) UIView *card;
 @property (nonatomic, strong) UIView *iconTile;
 @property (nonatomic, strong) UILabel *iconLabel;
 @property (nonatomic, strong) UILabel *titleLabel;
@@ -908,8 +914,8 @@ static __weak UIView *DPOCurrentGlassPopup = nil;
 - (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)reuseIdentifier {
     self = [super initWithStyle:style reuseIdentifier:reuseIdentifier];
     if (self) {
-        self.backgroundColor = UIColor.clearColor;
-        self.contentView.backgroundColor = UIColor.clearColor;
+        self.backgroundColor = DPOColorCard();
+        self.contentView.backgroundColor = DPOColorCard();
         self.selectionStyle = UITableViewCellSelectionStyleDefault;
         [self dpo_setup];
     }
@@ -917,22 +923,15 @@ static __weak UIView *DPOCurrentGlassPopup = nil;
 }
 
 - (void)dpo_setup {
-    _card = [[UIView alloc] init];
-    _card.translatesAutoresizingMaskIntoConstraints = NO;
-    _card.backgroundColor = UIColor.whiteColor;
-    _card.layer.cornerRadius = 12.0;
-    _card.layer.cornerCurve = kCACornerCurveContinuous;
-    [self.contentView addSubview:_card];
-
     _iconTile = [[UIView alloc] init];
     _iconTile.translatesAutoresizingMaskIntoConstraints = NO;
-    _iconTile.layer.cornerRadius = 8.0;
+    _iconTile.layer.cornerRadius = 9.0;
     _iconTile.layer.cornerCurve = kCACornerCurveContinuous;
-    [_card addSubview:_iconTile];
+    [self.contentView addSubview:_iconTile];
 
     _iconLabel = [[UILabel alloc] init];
     _iconLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _iconLabel.font = DPOFont(14.0, UIFontWeightSemibold);
+    _iconLabel.font = DPOFont(15.0, UIFontWeightSemibold);
     _iconLabel.textAlignment = NSTextAlignmentCenter;
     [_iconTile addSubview:_iconLabel];
 
@@ -941,17 +940,17 @@ static __weak UIView *DPOCurrentGlassPopup = nil;
     _titleLabel.font = DPOFont(16.0, UIFontWeightRegular);
     _titleLabel.textColor = UIColor.labelColor;
     _titleLabel.numberOfLines = 1;
-    [_card addSubview:_titleLabel];
+    [self.contentView addSubview:_titleLabel];
 
     _locationLabel = [[UILabel alloc] init];
     _locationLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    _locationLabel.font = DPOFont(11.5, UIFontWeightRegular);
+    _locationLabel.font = DPOFont(12.0, UIFontWeightRegular);
     _locationLabel.textColor = DPOColorTertiary();
     _locationLabel.textAlignment = NSTextAlignmentRight;
     _locationLabel.numberOfLines = 1;
     _locationLabel.lineBreakMode = NSLineBreakByTruncatingHead;
     [_locationLabel setContentCompressionResistancePriority:749 forAxis:UILayoutConstraintAxisHorizontal];
-    [_card addSubview:_locationLabel];
+    [self.contentView addSubview:_locationLabel];
 
     _chevronView = [[UIImageView alloc] initWithImage:
                         [UIImage systemImageNamed:@"chevron.right"
@@ -961,56 +960,49 @@ static __weak UIView *DPOCurrentGlassPopup = nil;
     _chevronView.translatesAutoresizingMaskIntoConstraints = NO;
     _chevronView.tintColor = DPOColorTertiary();
     _chevronView.contentMode = UIViewContentModeScaleAspectFit;
-    [_chevronView setContentHuggingPriority:UILayoutPriorityRequired
-                                    forAxis:UILayoutConstraintAxisHorizontal];
-    [_card addSubview:_chevronView];
+    [self.contentView addSubview:_chevronView];
 
     _separator = [[UIView alloc] init];
     _separator.translatesAutoresizingMaskIntoConstraints = NO;
-    _separator.backgroundColor = DPOColorSeparator();
-    [_card addSubview:_separator];
+    _separator.backgroundColor = [DPOColorSeparator() colorWithAlphaComponent:0.12];
+    [self.contentView addSubview:_separator];
 
     [NSLayoutConstraint activateConstraints:@[
-        [_card.topAnchor constraintEqualToAnchor:self.contentView.topAnchor],
-        [_card.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor],
-        [_card.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16],
-        [_card.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-16],
-
-        [_iconTile.leadingAnchor constraintEqualToAnchor:_card.leadingAnchor constant:14],
-        [_iconTile.centerYAnchor constraintEqualToAnchor:_card.centerYAnchor],
-        [_iconTile.widthAnchor constraintEqualToConstant:28],
-        [_iconTile.heightAnchor constraintEqualToConstant:28],
+        [_iconTile.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:16],
+        [_iconTile.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
+        [_iconTile.widthAnchor constraintEqualToConstant:32],
+        [_iconTile.heightAnchor constraintEqualToConstant:32],
 
         [_iconLabel.centerXAnchor constraintEqualToAnchor:_iconTile.centerXAnchor],
         [_iconLabel.centerYAnchor constraintEqualToAnchor:_iconTile.centerYAnchor],
 
-        [_titleLabel.leadingAnchor constraintEqualToAnchor:_iconTile.trailingAnchor constant:11],
-        [_titleLabel.centerYAnchor constraintEqualToAnchor:_card.centerYAnchor],
-        [_titleLabel.topAnchor constraintGreaterThanOrEqualToAnchor:_card.topAnchor constant:13],
-        [_titleLabel.bottomAnchor constraintLessThanOrEqualToAnchor:_card.bottomAnchor constant:-13],
+        [_titleLabel.leadingAnchor constraintEqualToAnchor:_iconTile.trailingAnchor constant:13],
+        [_titleLabel.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
+        [_titleLabel.topAnchor constraintGreaterThanOrEqualToAnchor:self.contentView.topAnchor constant:13],
+        [_titleLabel.bottomAnchor constraintLessThanOrEqualToAnchor:self.contentView.bottomAnchor constant:-13],
 
-        [_chevronView.trailingAnchor constraintEqualToAnchor:_card.trailingAnchor constant:-12],
-        [_chevronView.centerYAnchor constraintEqualToAnchor:_card.centerYAnchor],
-        [_chevronView.widthAnchor constraintEqualToConstant:10],
+        [_chevronView.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-16],
+        [_chevronView.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
+        [_chevronView.widthAnchor constraintEqualToConstant:8],
         [_chevronView.heightAnchor constraintEqualToConstant:14],
 
         [_locationLabel.trailingAnchor constraintEqualToAnchor:_chevronView.leadingAnchor constant:-8],
-        [_locationLabel.centerYAnchor constraintEqualToAnchor:_card.centerYAnchor],
+        [_locationLabel.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
         [_locationLabel.leadingAnchor constraintGreaterThanOrEqualToAnchor:_titleLabel.trailingAnchor constant:10],
 
-        [_separator.leadingAnchor constraintEqualToAnchor:_titleLabel.leadingAnchor],
-        [_separator.trailingAnchor constraintEqualToAnchor:_card.trailingAnchor],
-        [_separator.bottomAnchor constraintEqualToAnchor:_card.bottomAnchor],
+        [_separator.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:61],
+        [_separator.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor],
+        [_separator.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor],
         [_separator.heightAnchor constraintEqualToConstant:0.5],
     ]];
 
     NSLayoutConstraint *locationMax = [_locationLabel.widthAnchor
-        constraintLessThanOrEqualToAnchor:_card.widthAnchor multiplier:0.46];
+        constraintLessThanOrEqualToAnchor:self.contentView.widthAnchor multiplier:0.46];
     locationMax.priority = 750;
     locationMax.active = YES;
 
     NSLayoutConstraint *titleMax = [_titleLabel.widthAnchor
-        constraintLessThanOrEqualToAnchor:_card.widthAnchor multiplier:0.62];
+        constraintLessThanOrEqualToAnchor:self.contentView.widthAnchor multiplier:0.62];
     titleMax.priority = 751;
     titleMax.active = YES;
 }
@@ -1035,11 +1027,8 @@ static __weak UIView *DPOCurrentGlassPopup = nil;
 
     NSRange match = DPOMatchRangeInString(title, query);
     if (match.location != NSNotFound) {
-        // 不用主题红：红色在这套设计里是「危险」色，命中词用加粗 + 极淡底就够。
         [text addAttributes:@{ NSFontAttributeName: DPOFont(16.0, UIFontWeightSemibold),
-                               NSForegroundColorAttributeName: UIColor.labelColor,
-                               NSBackgroundColorAttributeName:
-                                   [UIColor.labelColor colorWithAlphaComponent:0.06] }
+                               NSForegroundColorAttributeName: DPOColorAccent() }
                       range:match];
     }
     self.titleLabel.attributedText = text;
@@ -1052,22 +1041,10 @@ static __weak UIView *DPOCurrentGlassPopup = nil;
     }
     NSArray<UIColor *> *palette = DPOAvatarColors(seed);
     UIColor *tint = palette.firstObject ?: DPOColorAccent();
-    self.iconTile.backgroundColor = [tint colorWithAlphaComponent:0.14];
+    self.iconTile.backgroundColor = [tint colorWithAlphaComponent:0.15];
     self.iconLabel.textColor = tint;
     NSRange firstRange = [name rangeOfComposedCharacterSequenceAtIndex:0];
     self.iconLabel.text = [name substringWithRange:firstRange];
-
-    // 中间行必须是直角：否则相邻行之间会露出四个圆角缺口（第一版就是这么翻车的）。
-    CACornerMask mask = 0;
-    if (firstInSet) mask |= kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
-    if (lastInSet) mask |= kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
-    if (firstInSet && lastInSet) {
-        mask = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner |
-               kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
-    }
-    self.card.layer.cornerRadius = 12.0;
-    self.card.layer.maskedCorners = mask;
-    self.separator.hidden = lastInSet;
 }
 
 @end

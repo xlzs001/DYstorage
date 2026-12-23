@@ -349,6 +349,236 @@ static DPOFeature *DPOMakeFeature(AWESettingItemModel *item,
     return feature;
 }
 
+
+#pragma mark - 表头按钮插件（tableHeaderView）
+
+static NSString * const DPOHeaderIdentifierPrefix = @"DPOHeader:";
+static char DPOHeaderControlKey;
+
+typedef struct {
+    void *isa;
+    int flags;
+    int reserved;
+    void *invoke;
+    void *descriptor;
+} DPOBlockLayout;
+
+static UITableView *DPOTableViewForController(UIViewController *vc) {
+    if (vc == nil) return nil;
+    if ([vc isKindOfClass:[UITableViewController class]]) {
+        return ((UITableViewController *)vc).tableView;
+    }
+    @try {
+        id tableView = [vc valueForKey:@"tableView"];
+        if ([tableView isKindOfClass:[UITableView class]]) return tableView;
+    } @catch (__unused NSException *exception) {
+    }
+    return nil;
+}
+
+static void DPOGatherHeaderControls(UIView *view, NSMutableArray<UIControl *> *out) {
+    if (view == nil || out == nil) return;
+    if ([view isKindOfClass:[UIControl class]]) [out addObject:(UIControl *)view];
+    for (UIView *subview in view.subviews) {
+        DPOGatherHeaderControls(subview, out);
+    }
+}
+
+static NSString *DPOImageContainingAddress(const void *address) {
+    if (address == NULL) return nil;
+    Dl_info info;
+    if (dladdr(address, &info) == 0 || info.dli_fname == NULL) return nil;
+    NSString *path = [NSString stringWithUTF8String:info.dli_fname];
+    if (path.length == 0) return nil;
+    NSString *last = path.lastPathComponent;
+    if ([last containsString:@"PluginNest"] || [last containsString:@"DYstorage"] ||
+        [last containsString:@"substrate"] || [last containsString:@"ellekit"] ||
+        [last containsString:@"libhooker"] ||
+        [last hasPrefix:@"libSystem"] || [last hasPrefix:@"UIKit"] ||
+        [last hasPrefix:@"Foundation"] || [last hasPrefix:@"CoreUI"] ||
+        [last hasPrefix:@"QuartzCore"] || [last hasPrefix:@"libobjc"] ||
+        [last hasPrefix:@"libdispatch"]) {
+        return nil;
+    }
+    return path;
+}
+
+static NSString *DPOHeaderActionImage(UIControl *control) {
+    if (control == nil) return nil;
+
+    // 1) UIAction（Axs 等新式按钮）：actions 数组或 primaryAction
+    NSMutableArray *actionObjects = [NSMutableArray array];
+    @try {
+        id actions = [control valueForKey:@"actions"];
+        if ([actions isKindOfClass:[NSArray class]]) [actionObjects addObjectsFromArray:actions];
+    } @catch (__unused NSException *exception) {
+    }
+    @try {
+        id primaryAction = [control valueForKey:@"primaryAction"];
+        if (primaryAction != nil) [actionObjects addObject:primaryAction];
+    } @catch (__unused NSException *exception) {
+    }
+    for (id action in actionObjects) {
+        id handler = nil;
+        @try {
+            handler = [action valueForKey:@"handler"];
+        } @catch (__unused NSException *exception) {
+        }
+        if (handler == nil) continue;
+        const char *className = object_getClassName(handler);
+        if (className != NULL && strstr(className, "Block") != NULL) {
+            DPOBlockLayout *layout = (__bridge DPOBlockLayout *)handler;
+            NSString *image = DPOImageContainingAddress(layout->invoke);
+            if (image.length > 0) return image;
+        }
+    }
+
+    // 2) target / action
+    for (id target in control.allTargets) {
+        NSArray<NSString *> *selectors =
+            [control actionsForTarget:target forControlEvent:UIControlEventTouchUpInside];
+        for (NSString *selectorName in selectors) {
+            SEL selector = NSSelectorFromString(selectorName);
+            Method method = class_getInstanceMethod(object_getClass(target), selector);
+            if (method == NULL) continue;
+            NSString *image = DPOImageContainingAddress(method_getImplementation(method));
+            if (image.length > 0) return image;
+        }
+    }
+
+    // 3) 控件自身类归属（某些自定义控件）
+    return DPOImageContainingAddress((__bridge const void *)object_getClass(control));
+}
+
+static NSString *DPOHeaderControlLabel(UIControl *control, NSUInteger fallbackIndex) {
+    NSString *label = nil;
+    if ([control isKindOfClass:[UIButton class]]) {
+        label = [(UIButton *)control currentTitle];
+        if (label.length == 0) label = ((UIButton *)control).titleLabel.text;
+        if (label.length == 0) {
+            @try {
+                id configuration = [control valueForKey:@"configuration"];
+                id title = [configuration valueForKey:@"title"];
+                if ([title isKindOfClass:[NSString class]]) label = title;
+            } @catch (__unused NSException *exception) {
+            }
+        }
+    }
+    if (label.length == 0) label = control.accessibilityLabel;
+    if (label.length == 0) label = control.accessibilityIdentifier;
+    if (label.length == 0) label = NSStringFromClass([control class]);
+    label = [label stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (label.length == 0) label = [NSString stringWithFormat:@"设置入口 %lu", (unsigned long)(fallbackIndex + 1)];
+    return label;
+}
+
+static UIControl *DPOFindTaggedHeaderControl(UIView *root, NSString *identifier) {
+    if (root == nil || identifier.length == 0) return nil;
+    NSMutableArray<UIControl *> *controls = [NSMutableArray array];
+    DPOGatherHeaderControls(root, controls);
+    for (UIControl *control in controls) {
+        NSString *tag = objc_getAssociatedObject(control, &DPOHeaderControlKey);
+        if ([tag isEqualToString:identifier]) return control;
+    }
+    return nil;
+}
+
+static NSString *DPOFeatureIdentity(DPOFeature *feature) {
+    if (feature.identifier.length == 0) return nil;
+    return [NSString stringWithFormat:@"%@|%@", feature.identifier,
+            feature.title.length > 0 ? feature.title : @""];
+}
+
+static void DPORemoveHeaderEntry(UIControl *control, UITableView *tableView) {
+    if (control == nil || tableView == nil) return;
+    UIView *header = tableView.tableHeaderView;
+    if (header == nil) header = [DPOHarvester suppressedHeaderForTableView:tableView];
+    if (header == nil) return;
+
+    control.hidden = YES;
+    control.userInteractionEnabled = NO;
+    control.accessibilityElementsHidden = YES;
+
+    UIView *top = control;
+    while (top.superview != nil && top.superview != header) {
+        top = top.superview;
+    }
+    if (top.superview != header) return;
+
+    // 表头里如果还有别的可点控件（可能是另一个插件入口或插件自己的开关），
+    // 只藏掉本次收走的按钮，不整块删除，避免误伤其它功能。
+    NSMutableArray<UIControl *> *controls = [NSMutableArray array];
+    DPOGatherHeaderControls(header, controls);
+    BOOL otherVisibleControl = NO;
+    for (UIControl *candidate in controls) {
+        if (candidate == control || candidate.isHidden) continue;
+        if (candidate.alpha > 0.01 && candidate.userInteractionEnabled) {
+            otherVisibleControl = YES;
+            break;
+        }
+    }
+    if (!otherVisibleControl) {
+        [top removeFromSuperview];
+    }
+
+    BOOL hasVisibleContent = NO;
+    for (UIView *subview in header.subviews) {
+        if (!subview.hidden && subview.alpha > 0.01 &&
+            subview.frame.size.width > 0.5 && subview.frame.size.height > 0.5) {
+            hasVisibleContent = YES;
+            break;
+        }
+    }
+    if (!hasVisibleContent) {
+        tableView.tableHeaderView = nil;
+    } else {
+        UIView *current = tableView.tableHeaderView;
+        tableView.tableHeaderView = current;
+    }
+}
+
+static void DPOHideHeaderEntry(UIControl *control, UITableView *tableView) {
+    if (control == nil || tableView == nil) return;
+    UIView *header = tableView.tableHeaderView;
+    if (header == nil) header = [DPOHarvester suppressedHeaderForTableView:tableView];
+    if (header == nil) return;
+
+    // 只隐藏、不拆出视图层级：HJJHelper 的设置行回调仍然依赖这个表头对象存活。
+    control.hidden = YES;
+    control.userInteractionEnabled = NO;
+    control.accessibilityElementsHidden = YES;
+
+    UIView *top = control;
+    while (top.superview != nil && top.superview != header) {
+        top = top.superview;
+    }
+    if (top.superview == header) {
+        top.hidden = YES;
+        top.alpha = 0.0;
+    }
+
+    BOOL hasVisibleContent = NO;
+    for (UIView *subview in header.subviews) {
+        if (!subview.hidden && subview.alpha > 0.01 &&
+            subview.frame.size.width > 0.5 && subview.frame.size.height > 0.5) {
+            hasVisibleContent = YES;
+            break;
+        }
+    }
+    if (!hasVisibleContent) {
+        header.hidden = YES;
+        CGRect frame = header.frame;
+        frame.size.height = 0.0;
+        header.frame = frame;
+        tableView.tableHeaderView = header;
+    }
+}
+
+static void DPOPerformHeaderControl(UIControl *control) {
+    if (control == nil || !control.enabled) return;
+    [control sendActionsForControlEvents:UIControlEventTouchUpInside];
+}
+
 #pragma mark - DPOHarvester
 
 @interface DPOHarvester ()
@@ -373,9 +603,35 @@ static NSArray<NSString *> *DPOActivationTrailSnapshot(void);
 + (void)mergeNestedFeatures:(NSArray<DPOFeature *> *)features;
 + (NSString *)dpo_iconNameForFeatures:(NSArray<DPOFeature *> *)features;
 + (NSArray *)dpo_dropEmptySections:(NSArray *)sections;
++ (NSArray<DPOFeature *> *)dpo_collectHeaderFeaturesForViewModel:(AWESettingBaseViewModel *)vm
+                                                        collected:(NSArray<DPOFeature *> *)collectedRows
+                                                          scanned:(BOOL *)scanned;
 @end
 
 @implementation DPOHarvester
+
+static char DPOSuppressedHeaderKey;
+
++ (BOOL)isPluginHeaderView:(UIView *)headerView {
+    if (headerView == nil) return NO;
+    NSMutableArray<UIControl *> *controls = [NSMutableArray array];
+    DPOGatherHeaderControls(headerView, controls);
+    for (UIControl *control in controls) {
+        if (DPOHeaderActionImage(control).length > 0) return YES;
+    }
+    return NO;
+}
+
++ (void)setSuppressedHeader:(UIView *)header forTableView:(UITableView *)tableView {
+    if (tableView == nil) return;
+    objc_setAssociatedObject(tableView, &DPOSuppressedHeaderKey, header,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
++ (UIView *)suppressedHeaderForTableView:(UITableView *)tableView {
+    if (tableView == nil) return nil;
+    return objc_getAssociatedObject(tableView, &DPOSuppressedHeaderKey);
+}
 
 + (void)resetScanCache {
     [[self dpo_knownIdentifiers] removeAllObjects];
@@ -600,6 +856,17 @@ static NSString *DPOSectionsSignature(NSArray *sections) {
     }
 }
 
++ (BOOL)isCollectedTitle:(NSString *)title {
+    if (title.length == 0) return NO;
+    DPOFeatureStore *store = [DPOFeatureStore shared];
+    for (DPOPluginGroup *group in store.groups) {
+        for (DPOFeature *feature in group.features) {
+            if ([feature.title isEqualToString:title]) return YES;
+        }
+    }
+    return NO;
+}
+
 + (NSArray *)dpo_dropEmptySections:(NSArray *)sections {
     if (![sections isKindOfClass:[NSArray class]]) return sections;
 
@@ -739,6 +1006,142 @@ static NSString *DPOSectionsSignature(NSArray *sections) {
     if (container.itemArray.count > 0) {
         [keptSections insertObject:container atIndex:0];
     }
+}
+
++ (NSArray<DPOFeature *> *)dpo_collectHeaderFeaturesForViewModel:(AWESettingBaseViewModel *)vm
+                                                        collected:(NSArray<DPOFeature *> *)collectedRows
+                                                          scanned:(BOOL *)scanned {
+    if (scanned != NULL) *scanned = NO;
+
+    UIViewController *tableVC = nil;
+    @try {
+        id delegate = [vm controllerDelegate];
+        if ([delegate isKindOfClass:[UIViewController class]] &&
+            DPOTableViewForController((UIViewController *)delegate) != nil) {
+            tableVC = (UIViewController *)delegate;
+        }
+    } @catch (__unused NSException *exception) {
+    }
+    if (tableVC == nil) {
+        UIViewController *top = DPOTopViewController();
+        UINavigationController *nav = top.navigationController;
+        NSArray<UIViewController *> *stack = nav.viewControllers;
+        for (UIViewController *candidate in stack.reverseObjectEnumerator) {
+            if (DPOTableViewForController(candidate) != nil) {
+                tableVC = candidate;
+                break;
+            }
+        }
+        if (tableVC == nil && DPOTableViewForController(top) != nil) tableVC = top;
+    }
+    UITableView *tableView = DPOTableViewForController(tableVC);
+    if (tableView == nil) return @[];
+
+    if (scanned != NULL) *scanned = YES;
+    UIView *header = tableView.tableHeaderView;
+    if (header == nil) header = [DPOHarvester suppressedHeaderForTableView:tableView];
+    if (header == nil) return @[];
+
+    NSMutableArray<UIControl *> *controls = [NSMutableArray array];
+    DPOGatherHeaderControls(header, controls);
+
+    NSMutableArray<DPOFeature *> *features = [NSMutableArray array];
+    NSMutableSet<NSString *> *usedIdentifiers = [NSMutableSet set];
+    NSUInteger index = 0;
+    for (UIControl *control in controls) {
+        index += 1;
+        NSString *image = DPOHeaderActionImage(control);
+        if (image.length == 0) continue;
+
+        NSString *label = DPOHeaderControlLabel(control, index);
+
+        // HJJHelper 这类插件会同时在设置页顶部放一个自绘表头、又在 section 里放一行
+        // 设置入口。表头很可能就是插件设置页的宿主，删掉后它的 cellTappedBlock 会
+        // 静默失效；所以只要同一插件已有普通设置行，就完全不动这个表头，主页的
+        // 重复行交给数据源/渲染层去隐藏，这里也不再重复收录表头入口。
+        BOOL samePluginRow = NO;
+        for (DPOFeature *existing in collectedRows) {
+            if ([existing.identifier hasPrefix:DPOHeaderIdentifierPrefix]) continue;
+            if (image.length > 0 && existing.pluginImage.length > 0 &&
+                [existing.pluginImage isEqualToString:image]) {
+                samePluginRow = YES;
+                break;
+            }
+        }
+        if (samePluginRow) {
+            DPOLogEvent(@"HEADER", @"表头按钮 %@ 与设置行同属 %@，隐藏表头但保留对象，不重复收纳",
+                        label, image.lastPathComponent);
+            DPOHideHeaderEntry(control, tableView);
+            continue;
+        }
+        NSString *identifier = [NSString stringWithFormat:@"%@%@:%@",
+                                DPOHeaderIdentifierPrefix, image.lastPathComponent, label];
+        NSUInteger suffix = 2;
+        while ([usedIdentifiers containsObject:identifier]) {
+            identifier = [NSString stringWithFormat:@"%@%@:%@#%lu",
+                          DPOHeaderIdentifierPrefix, image.lastPathComponent, label,
+                          (unsigned long)suffix++];
+        }
+        [usedIdentifiers addObject:identifier];
+
+        Class itemClass = DPOItemClass();
+        if (itemClass == Nil) continue;
+        AWESettingItemModel *item = nil;
+        @try {
+            item = (AWESettingItemModel *)[[itemClass alloc] init];
+            item.identifier = identifier;
+            item.title = label;
+            item.detail = @"插件设置页表头按钮";
+        } @catch (__unused NSException *exception) {
+            continue;
+        }
+        if (item == nil) continue;
+
+        DPOFeature *feature = DPOMakeFeature(item, image, nil, vm, NO);
+        if (feature == nil) continue;
+        feature.title = label;
+        feature.identifier = identifier;
+        feature.subtitle = @"插件设置页表头按钮";
+        feature.sectionTitle = @"";
+        feature.key = [NSString stringWithFormat:@"%@|%@", image, identifier];
+        [feature refreshSearchBlob];
+
+        objc_setAssociatedObject(control, &DPOHeaderControlKey, identifier,
+                                 OBJC_ASSOCIATION_COPY_NONATOMIC);
+        // 没有普通设置行的纯表头插件（Axs/DySkin 等）才把入口从主页移走。
+        DPORemoveHeaderEntry(control, tableView);
+
+        __strong UIControl *strongControl = control;
+        __weak UIViewController *weakTableVC = tableVC;
+        item.cellTappedBlock = ^{
+            UIViewController *table = weakTableVC;
+            UIControl *liveControl = nil;
+            if (table != nil) {
+                liveControl = DPOFindTaggedHeaderControl(table.view, identifier);
+            }
+            if (liveControl == nil) {
+                for (UIWindow *window in UIApplication.sharedApplication.windows) {
+                    liveControl = DPOFindTaggedHeaderControl(window, identifier);
+                    if (liveControl != nil) break;
+                }
+            }
+            // 表头按钮已从主页移除，通常只能走这里保存的强引用触发。
+            if (liveControl == nil) liveControl = strongControl;
+            if (liveControl != nil) {
+                DPOPerformHeaderControl(liveControl);
+                DPOLogEvent(@"ACT", @"触发表头按钮：%@", label);
+            } else {
+                DPOLogEvent(@"ERROR", @"找不到表头按钮：%@ (%@)", label, image.lastPathComponent);
+            }
+        };
+        [features addObject:feature];
+    }
+
+    if (features.count > 0) {
+        DPOLogEvent(@"HEADER", @"表头按钮 %lu 个：%@", (unsigned long)features.count,
+                    [features valueForKey:@"title"]);
+    }
+    return [features copy];
 }
 
 + (NSArray *)dpo_processMain:(AWESettingBaseViewModel *)vm sections:(NSArray *)sections force:(BOOL)force {
@@ -962,6 +1365,18 @@ static NSString *DPOSectionsSignature(NSArray *sections) {
 
     DPOFeatureStore *store = [DPOFeatureStore shared];
 
+    // 现代插件（Axs / DySkin / HJJHelper 等）不往 AWE section 里插行，而是给
+    // AWESettingsTableViewController 挂 tableView.tableHeaderView，并在自定义按钮
+    // 的 action / UIAction 里打开自己的设置页。这里把这些按钮也收成入口。
+    BOOL headerScanDone = NO;
+    NSArray<DPOFeature *> *headerFeatures =
+        [self dpo_collectHeaderFeaturesForViewModel:vm collected:collected scanned:&headerScanDone];
+    for (DPOFeature *feature in headerFeatures) {
+        if (feature.key.length == 0 || [seenKeys containsObject:feature.key]) continue;
+        [seenKeys addObject:feature.key];
+        [collected addObject:feature];
+    }
+
     DPOLog(@"本轮抓到 %lu 条第三方入口，当前仓库 %lu 个插件 / %lu 项",
            (unsigned long)collected.count,
            (unsigned long)store.pluginCount,
@@ -978,9 +1393,27 @@ static NSString *DPOSectionsSignature(NSArray *sections) {
         NSMutableArray<DPOFeature *> *merged = [NSMutableArray array];
         NSMutableDictionary<NSString *, NSNumber *> *indexByKey = [NSMutableDictionary dictionary];
 
+        // 同一个入口在不同轮次可能解析出不同的 dylib 路径（例如
+        // HJJHelper.dylib 与 HJJHelper_v1.2.0.dylib），旧的 key 不同就会在仓库里
+        // 留下两条同名功能。这里按 identifier + title 识别同一个入口：本轮抓到的
+        // 新条目优先，旧仓库里同身份的残留直接丢掉。
+        NSMutableSet<NSString *> *collectedIdentities = [NSMutableSet set];
+        for (DPOFeature *feature in collected) {
+            if ([feature.identifier hasPrefix:DPOHeaderIdentifierPrefix]) continue;
+            NSString *identity = DPOFeatureIdentity(feature);
+            if (identity != nil) [collectedIdentities addObject:identity];
+        }
+        NSMutableSet<NSString *> *seenIdentities = [NSMutableSet set];
+
         for (DPOPluginGroup *group in store.groups) {
             for (DPOFeature *feature in group.features) {
                 if (feature.key.length == 0 || indexByKey[feature.key] != nil) continue;
+                // 表头按钮每次扫描都重新生成；扫描成功时丢掉上一轮的旧条目。
+                if (headerScanDone && [feature.identifier hasPrefix:DPOHeaderIdentifierPrefix]) continue;
+                NSString *identity = DPOFeatureIdentity(feature);
+                if (identity != nil && [collectedIdentities containsObject:identity]) continue;
+                if (identity != nil && [seenIdentities containsObject:identity]) continue;
+                if (identity != nil) [seenIdentities addObject:identity];
                 indexByKey[feature.key] = @(merged.count);
                 [merged addObject:feature];
             }
@@ -988,11 +1421,13 @@ static NSString *DPOSectionsSignature(NSArray *sections) {
         for (DPOFeature *feature in collected) {
             NSNumber *index = indexByKey[feature.key];
             if (index != nil) {
-                merged[index.unsignedIntegerValue] = feature;   
+                merged[index.unsignedIntegerValue] = feature;
             } else {
                 indexByKey[feature.key] = @(merged.count);
                 [merged addObject:feature];
             }
+            NSString *identity = DPOFeatureIdentity(feature);
+            if (identity != nil) [seenIdentities addObject:identity];
         }
 
         NSMutableDictionary<NSString *, NSMutableArray<DPOFeature *> *> *byImage =
@@ -2215,6 +2650,81 @@ static void DPOLocateTick(void) {
 
 #pragma mark 执行功能
 
+static DPOFeature *DPORefreshFeatureForActivation(DPOFeature *feature,
+                                                  UIViewController *presenter,
+                                                  AWESettingBaseViewModel **outViewModel) {
+    if (outViewModel != NULL) *outViewModel = nil;
+    if (feature == nil || presenter == nil) return feature;
+
+    AWESettingBaseViewModel *liveViewModel = nil;
+    NSMutableArray<UIViewController *> *candidates = [NSMutableArray array];
+    UINavigationController *navStack = presenter.navigationController;
+    if (navStack != nil) [candidates addObjectsFromArray:navStack.viewControllers];
+    if (presenter.presentingViewController != nil) {
+        [candidates addObject:presenter.presentingViewController];
+    }
+    if (candidates.count == 0) [candidates addObject:presenter];
+
+    // 取最靠近当前页面的设置 VM：插件自己的二级设置页也可能有入口，不能总拿导航栈最底层。
+    NSArray<UIViewController *> *ordered = candidates.reverseObjectEnumerator.allObjects;
+    for (UIViewController *candidate in ordered) {
+        if ([candidate isKindOfClass:[DPOOrganizerViewController class]]) continue;
+        UIViewController *target = candidate;
+        if ([target isKindOfClass:[UINavigationController class]] &&
+            [(UINavigationController *)target viewControllers].count > 0) {
+            target = [(UINavigationController *)target viewControllers].firstObject;
+        }
+        @try {
+            id viewModel = [target valueForKey:@"viewModel"];
+            Class vmClass = objc_getClass("AWESettingBaseViewModel");
+            if (vmClass != Nil && [viewModel isKindOfClass:vmClass]) {
+                liveViewModel = viewModel;
+                break;
+            }
+        } @catch (__unused NSException *exception) {
+            continue;
+        }
+    }
+    if (liveViewModel == nil) {
+        @try {
+            Class vmClass = objc_getClass("AWESettingBaseViewModel");
+            if (vmClass != Nil && [feature.viewModel isKindOfClass:vmClass]) {
+                liveViewModel = feature.viewModel;
+            }
+        } @catch (__unused NSException *exception) {
+        }
+    }
+    if (outViewModel != NULL) *outViewModel = liveViewModel;
+    if (liveViewModel == nil) return feature;
+
+    // 打开设置页时已经强制刷新过一次仓库，这里不再为每次点击重新全量扫描；
+    // 直接取当前仓库里的最新条目即可，避免频繁扫描耗电。
+    DPOFeature *refreshed = [[DPOFeatureStore shared] featureForKey:feature.key];
+    if (refreshed != nil) {
+        DPOLogEvent(@"ACT", @"刷新插件入口：%@ | key=%@", refreshed.title, refreshed.key);
+        return refreshed;
+    }
+    return feature;
+}
+
+static BOOL DPOActivationHasVisibleResponse(UIViewController *presenter, UIWindow *beforeWindow) {
+    UIViewController *top = DPOTopViewController();
+    if (top != nil && top != presenter) return YES;
+    if (presenter != nil && presenter.presentedViewController != nil) return YES;
+
+    UIWindow *keyWindow = DPOKeyWindow();
+    if (keyWindow != nil && keyWindow != beforeWindow) return YES;
+
+    // 有些插件把自己的设置页放到独立 UIWindow 里，此时 keyWindow 可能没变，
+    // 但屏幕上已经出现了一个新的可见窗口。
+    for (UIWindow *window in UIApplication.sharedApplication.windows) {
+        if (window == beforeWindow || window == keyWindow) continue;
+        if (window.hidden || window.alpha < 0.01 || window.rootViewController == nil) continue;
+        if (window.rootViewController != presenter) return YES;
+    }
+    return NO;
+}
+
 + (void)activateFeature:(DPOFeature *)feature from:(UIViewController *)host {
     if (feature == nil) return;
 
@@ -2234,6 +2744,13 @@ static void DPOLocateTick(void) {
             [self dpo_openPluginPageForDeepFeature:activeFeature from:host];
             return;
         }
+        UIViewController *presenter = host ?: DPOTopViewController();
+
+        // 先刷新，再取 block / switch 回调，避免执行收纳时缓存的旧 item。
+        AWESettingBaseViewModel *liveViewModel = nil;
+        activeFeature = DPORefreshFeatureForActivation(activeFeature, presenter, &liveViewModel);
+        if (activeFeature == nil) return;
+
         // 记录「点到这一层」的标题，深层索引据此生成可重放的路径。
         if (!activeFeature.isSwitch) DPOActivationTrailPush(activeFeature.title);
         if (activeFeature.isSwitch) {
@@ -2244,71 +2761,15 @@ static void DPOLocateTick(void) {
         AWESettingItemModel *item = activeFeature.item;
         void (^block)(void) = item.cellTappedBlock;
         if (block == nil) {
+            if (presenter != nil &&
+                [self openPluginSettingsPageForImage:activeFeature.pluginImage from:presenter]) {
+                DPOLogEvent(@"ACT", @"入口无回调，改走插件设置页兜底：%@", activeFeature.title);
+                return;
+            }
             [DPOToast show:@"这个功能没有可打开的页面"];
             return;
         }
 
-        
-        
-        
-        
-        UIViewController *presenter = host ?: DPOTopViewController();
-
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        AWESettingBaseViewModel *liveViewModel = nil;
-        UIViewController *settingsController = nil;
-        UINavigationController *navStack = presenter.navigationController;
-        if ([presenter isKindOfClass:[DPOOrganizerViewController class]]) {
-            if (navStack.viewControllers.count > 1) {
-                
-                settingsController = navStack.viewControllers[navStack.viewControllers.count - 2];
-            } else if (presenter.presentingViewController != nil) {
-                
-                settingsController = presenter.presentingViewController;
-            }
-        }
-        if (settingsController != nil) {
-            
-            NSArray<UIViewController *> *candidates = @[ settingsController ];
-            if ([settingsController isKindOfClass:[UINavigationController class]]) {
-                candidates = [(UINavigationController *)settingsController viewControllers];
-            }
-            for (UIViewController *candidate in candidates) {
-                if ([candidate isKindOfClass:[DPOOrganizerViewController class]]) continue;
-                @try {
-                    id viewModel = [candidate valueForKey:@"viewModel"];
-                    
-                    Class vmClass = objc_getClass("AWESettingBaseViewModel");
-                    if (vmClass != Nil && [viewModel isKindOfClass:vmClass]) {
-                        liveViewModel = viewModel;
-                        break;
-                    }
-                } @catch (__unused NSException *exception) {
-                    continue;
-                }
-            }
-        }
-        if (liveViewModel != nil) {
-            @try {
-                (void)[liveViewModel sectionDataArray];
-            } @catch (__unused NSException *exception) {
-            }
-            DPOFeature *refreshed = [[DPOFeatureStore shared] featureForKey:activeFeature.key];
-            if (refreshed != nil) activeFeature = refreshed;
-        }
-
-        
-        
         if (DPOIsQuarantined(activeFeature.key)) {
             UIViewController *alertHost = presenter ?: DPOTopViewController();
             if (alertHost == nil) return;
@@ -2387,6 +2848,7 @@ static void DPOLocateTick(void) {
             }
         }
 
+        UIWindow *windowBefore = DPOKeyWindow();
         DPOBeginActivation(activeFeature.pluginImage);
         DPOGuardBeginActivation(activeFeature.key);
 
@@ -2411,33 +2873,54 @@ static void DPOLocateTick(void) {
 
         
         
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+        // 不再用固定时间点检查“当前页面”判断是否响应：用户可能已经打开插件、
+        // 用完又返回了设置页，固定 8 秒检查会把这种情况误判成“没有响应”。
+        // 改为持续轮询，一旦出现新页面/弹窗/窗口立刻认定成功并停止计时。
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
-            UIViewController *top = DPOTopViewController();
-            UIViewController *presented = top.presentedViewController;
-            DPOLogEvent(@"ACT", @"执行后 0.6s：top=%@ presented=%@ cls=%@",
-                        top != nil ? NSStringFromClass([top class]) : @"(nil)",
-                        presented != nil ? NSStringFromClass([presented class]) : @"(nil)",
-                        item.cellControllerClass.length > 0 ? item.cellControllerClass : @"-");
-
-            [self dpo_openStreakHelperIfNeeded:activeFeature from:top];
-
-            
-            NSString *imageName = activeFeature.pluginImage.lastPathComponent ?: @"";
-            BOOL inlinePanel = [imageName containsString:@"AwemeX"];       
-            BOOL ownWindow = [imageName containsString:@"DouyinHelper"];   
-            if (!inlinePanel && !ownWindow) {
-                UIViewController *currentTop = DPOTopViewController();
-                if (currentTop == presenter && presenter.presentedViewController == nil) {
-                    [DPOToast show:[NSString stringWithFormat:@"%@ 没有响应", activeFeature.title]];
-                }
-            }
+            [self dpo_openStreakHelperIfNeeded:activeFeature from:DPOTopViewController()];
         });
+
+        static NSTimer *sActiveWatchdog = nil;
+        [sActiveWatchdog invalidate];
+        __block NSTimeInterval startedAt = [NSDate date].timeIntervalSince1970;
+        __block BOOL answered = NO;
+        NSTimer *watchdog = [NSTimer scheduledTimerWithTimeInterval:0.2 repeats:YES
+                                                           block:^(NSTimer *timer) {
+            if (answered) {
+                [timer invalidate];
+                return;
+            }
+            NSTimeInterval elapsed = [NSDate date].timeIntervalSince1970 - startedAt;
+            if (DPOActivationHasVisibleResponse(presenter, windowBefore)) {
+                answered = YES;
+                [timer invalidate];
+                UIViewController *top = DPOTopViewController();
+                DPOLogEvent(@"ACT", @"插件已响应（%.1fs）：%@ top=%@",
+                            elapsed, activeFeature.title,
+                            top != nil ? NSStringFromClass([top class]) : @"(nil)");
+                return;
+            }
+            if (elapsed < 8.0) return;
+            answered = YES;
+            [timer invalidate];
+            UIViewController *top = DPOTopViewController();
+            DPOLogEvent(@"ACT", @"执行后 8.0s 仍无响应：top=%@ cls=%@",
+                        top != nil ? NSStringFromClass([top class]) : @"(nil)",
+                        item.cellControllerClass.length > 0 ? item.cellControllerClass : @"-");
+            NSString *imageName = activeFeature.pluginImage.lastPathComponent ?: @"";
+            BOOL inlinePanel = [imageName containsString:@"AwemeX"];
+            BOOL ownWindow = [imageName containsString:@"DouyinHelper"];
+            if (!inlinePanel && !ownWindow) {
+                [DPOToast show:[NSString stringWithFormat:@"%@ 没有响应", activeFeature.title]];
+            }
+        }];
+        sActiveWatchdog = watchdog;
 
         if (delegateViewModel != nil && presenter != nil) {
             __weak AWESettingBaseViewModel *weakViewModel = delegateViewModel;
             id strongPrevious = previousDelegate;
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5.0 * NSEC_PER_SEC)),
                            dispatch_get_main_queue(), ^{
                 AWESettingBaseViewModel *aliveViewModel = weakViewModel;
                 if (aliveViewModel == nil) return;

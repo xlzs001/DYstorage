@@ -49,9 +49,18 @@ NS_ASSUME_NONNULL_BEGIN
 
 + (BOOL)isCollectedIdentifier:(NSString *)identifier;
 
+/// 标题是否已经是某个已收纳入口的标题（用于主设置页渲染层的残留兜底）。
++ (BOOL)isCollectedTitle:(NSString *)title;
+
 + (NSArray *)handleSubPageViewModel:(AWESettingBaseViewModel *)vm sections:(NSArray *)sections;
 
 + (void)recoverQuarantineIfNeeded;
+
+/// 主设置页上属于第三方插件的表头（只识别真正带插件回调的控件）。
++ (BOOL)isPluginHeaderView:(UIView *)headerView;
+/// 被拦截的表头对象保活，便于收纳页触发与表头入口采集。
++ (void)setSuppressedHeader:(UIView *)header forTableView:(UITableView *)tableView;
++ (UIView *)suppressedHeaderForTableView:(UITableView *)tableView;
 
 + (void)resetScanCache;
 

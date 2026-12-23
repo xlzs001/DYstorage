@@ -52,6 +52,7 @@ PluginNest_FILES = \
 
 PluginNest_CFLAGS = -fobjc-arc -fobjc-arc-exceptions -Wall -Wno-unused-function
 PluginNest_FRAMEWORKS = UIKit Foundation CoreFoundation QuartzCore
+PluginNest_LIBRARIES = substrate
 PluginNest_PRIVATE_FRAMEWORKS =
 
 include $(THEOS_MAKE_PATH)/tweak.mk

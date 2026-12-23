@@ -100,90 +100,17 @@ static NSArray *DPOHookedBaseSectionDataArray(id self, SEL _cmd) {
 static void (*DPOOriginalBaseViewDidAppear)(id, SEL, BOOL) = NULL;
 static void (*DPOOriginalTableVCDidAppear)(id, SEL, BOOL) = NULL;
 
-static void DPOPerformSettingsRescan(id controller) {
-    if (controller == nil) return;
-
-    id viewModel = nil;
-    @try {
-        viewModel = [controller valueForKey:@"viewModel"];
-    } @catch (__unused NSException *exception) {
-    }
-    if (!DPOIsMainSettingsViewModel(viewModel)) return;
-
-    NSUInteger beforeFeatures = [DPOFeatureStore shared].featureCount;
-    NSUInteger beforeChanges = [DPOHarvester harvestChangeCount];
-
-    NSArray *currentSections = nil;
-    @try {
-        currentSections = [(AWESettingBaseViewModel *)viewModel sectionDataArray];
-    } @catch (__unused NSException *exception) {
-    }
-
-    NSUInteger leftovers = [DPOHarvester countThirdPartyItemsInSections:currentSections];
-    if (leftovers > 0) {
-        DPOLogEvent(@"RESCAN", @"仍有 %lu 个第三方入口残留在设置页", (unsigned long)leftovers);
-
-        
-        
-        NSUInteger purged = [DPOHarvester purgeThirdPartyItemsInSections:currentSections];
-        BOOL upgraded = DPOInstallOuterSectionHook();
-
-        if (purged > 0 || upgraded) {
-            UITableView *tableView = nil;
-            @try {
-                tableView = [controller valueForKey:@"tableView"];
-            } @catch (__unused NSException *exception) {
-            }
-            [tableView reloadData];
-            DPOLogEvent(@"RESCAN", @"已清理 %lu 条残留（补挂 hook：%@）",
-                        (unsigned long)purged, upgraded ? @"是" : @"否");
-        }
-    }
-
-    
-    NSUInteger afterFeatures = [DPOFeatureStore shared].featureCount;
-    NSUInteger afterChanges = [DPOHarvester harvestChangeCount];
-    BOOL changed = (afterFeatures != beforeFeatures) || (afterChanges != beforeChanges);
-
-    DPOLogEvent(@"RESCAN", @"%@ 功能 %lu→%lu 收走 %lu→%lu %@",
-                NSStringFromClass([controller class]),
-                (unsigned long)beforeFeatures, (unsigned long)afterFeatures,
-                (unsigned long)beforeChanges, (unsigned long)afterChanges,
-                changed ? @"reload" : @"skip");
-    if (!changed) return;
-
-    UITableView *tableView = nil;
-    @try {
-        tableView = [controller valueForKey:@"tableView"];
-    } @catch (__unused NSException *exception) {
-    }
-    [tableView reloadData];
-}
-
-static void DPOScheduleSettingsRescan(id controller) {
-    static NSTimeInterval lastRescan = 0;
-    NSTimeInterval now = [NSDate date].timeIntervalSince1970;
-    if (now - lastRescan < 0.6) return;
-    lastRescan = now;
-
-    
-    for (NSNumber *delay in @[ @0.30, @1.10 ]) {
-        __weak id weakController = controller;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
-                       dispatch_get_main_queue(), ^{
-            DPOPerformSettingsRescan(weakController);
-        });
-    }
-}
-
-static void DPOScheduleLateProbe(id controller, NSInteger attempt);
-
-static void DPOScheduleLateProbe(id controller, NSInteger attempt) {
-    if (attempt >= 2) return;
+static void DPOScheduleBootstrapCleanup(id controller) {
+    // 每次打开主设置页只做一次强制收纳：不再排 2~3 次延时重扫，也不在后台
+    // 持续轮询。所有第三方行由数据源过滤 + 本次强制收纳保证不闪。
+    static BOOL scheduled = NO;
+    if (scheduled) return;
+    scheduled = YES;
 
     __weak id weakController = controller;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)),
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
+        scheduled = NO;
         id strongController = weakController;
         if (strongController == nil) return;
 
@@ -194,75 +121,17 @@ static void DPOScheduleLateProbe(id controller, NSInteger attempt) {
         }
         if (!DPOIsMainSettingsViewModel(viewModel)) return;
 
-        NSArray *sections = nil;
-        @try {
-            sections = [(AWESettingBaseViewModel *)viewModel sectionDataArray];
-        } @catch (__unused NSException *exception) {
-        }
-
-        NSUInteger collected = [DPOHarvester collectAndRemoveThirdPartyItemsInSections:sections];
-        if (collected > 0) {
-            
-            [DPOHarvester setForceNextHarvest:YES];
-            @try {
-                (void)[(AWESettingBaseViewModel *)viewModel sectionDataArray];
-            } @catch (__unused NSException *exception) {
-            }
-
-            UITableView *tableView = nil;
-            @try {
-                tableView = [strongController valueForKey:@"tableView"];
-            } @catch (__unused NSException *exception) {
-            }
-            [tableView reloadData];
-            DPOLogEvent(@"LATE", @"延时兜底收录 %lu 条并刷新", (unsigned long)collected);
-        }
-
-        DPOScheduleLateProbe(strongController, attempt + 1);
-    });
-}
-
-static void DPOScheduleBootstrapCleanup(id controller) {
-    static BOOL scheduled = NO;
-    if (scheduled) return;
-    scheduled = YES;
-
-    __weak id weakController = controller;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
-        id strongController = weakController;
-        if (strongController == nil) return;
-
-        id viewModel = nil;
-        @try {
-            viewModel = [strongController valueForKey:@"viewModel"];
-        } @catch (__unused NSException *exception) {
-        }
-        if (!DPOIsMainSettingsViewModel(viewModel)) {
-            
-            scheduled = NO;
-            return;
-        }
-
         DPOInstallOuterSectionHook();
 
-        
+        // 只强制扫描一次：把当前所有第三方设置项收进仓库并从主页移除。
         [DPOHarvester setForceNextHarvest:YES];
         NSArray *sections = nil;
         @try {
             sections = [(AWESettingBaseViewModel *)viewModel sectionDataArray];
         } @catch (__unused NSException *exception) {
         }
-
-        
-        NSUInteger collected = [DPOHarvester collectAndRemoveThirdPartyItemsInSections:sections];
-
-        
-        [DPOHarvester setForceNextHarvest:YES];
-        @try {
-            (void)[(AWESettingBaseViewModel *)viewModel sectionDataArray];
-        } @catch (__unused NSException *exception) {
-        }
+        // 仅对扫描结果做一次内存兜底清理，不再触发第二次全量扫描。
+        NSUInteger purged = [DPOHarvester purgeThirdPartyItemsInSections:sections];
 
         UITableView *tableView = nil;
         @try {
@@ -271,10 +140,8 @@ static void DPOScheduleBootstrapCleanup(id controller) {
         }
         [tableView reloadData];
 
-        DPOLogEvent(@"BOOTSTRAP", @"一次性收纳完成，补收 %lu 条，之后只做两次延时兜底",
-                    (unsigned long)collected);
-
-        DPOScheduleLateProbe(strongController, 0);
+        DPOLogEvent(@"BOOTSTRAP", @"打开主设置页：已强制收纳一次并清理 %lu 条残留",
+                    (unsigned long)purged);
     });
 }
 
@@ -648,7 +515,9 @@ static BOOL DPORowIsThirdPartyEntry(id controller, NSIndexPath *indexPath) {
     NSString *identifier = DPOSafeString(((AWESettingItemModel *)item).identifier);
     if ([identifier hasPrefix:DPOEntryIdentifier]) return NO;
 
-    
+    // 主页上任何第三方插件条目都不再渲染：不管它是不是已经被扫码收录，
+    // 这样插件在我们强制收纳之后重新插回的行也会被数据源直接过滤掉，不会闪。
+    if (DPOPluginImageForItem((AWESettingItemModel *)item).length > 0) return YES;
     return [DPOHarvester isCollectedIdentifier:identifier];
 }
 
@@ -674,9 +543,14 @@ static NSArray<NSDictionary *> *DPORowMapForController(id controller) {
     BOOL subPage = (DPOClassifySettingsViewModel(viewModel) == DPOSettingsViewModelKindSubPage);
 
     NSArray *sections = nil;
-    @try {
-        sections = [viewModel sectionDataArray];
-    } @catch (__unused NSException *exception) {
+    if (!subPage && viewModel == [DPOHarvester lastProcessedViewModel] &&
+        [DPOHarvester lastProcessedSections] != nil) {
+        sections = [DPOHarvester lastProcessedSections];
+    } else {
+        @try {
+            sections = [viewModel sectionDataArray];
+        } @catch (__unused NSException *exception) {
+        }
     }
     if (![sections isKindOfClass:[NSArray class]]) return nil;
 
@@ -699,9 +573,11 @@ static NSArray<NSDictionary *> *DPORowMapForController(id controller) {
                         continue;
                     }
                     NSString *identifier = DPOSafeString(((AWESettingItemModel *)item).identifier);
-                    if (!subPage && identifier.length > 0 &&
-                        [DPOHarvester isCollectedIdentifier:identifier]) {
-                        continue;
+                    if (!subPage && identifier.length > 0 && ! [identifier hasPrefix:DPOEntryIdentifier]) {
+                        BOOL thirdParty = DPOPluginImageForItem((AWESettingItemModel *)item).length > 0;
+                        if (thirdParty || [DPOHarvester isCollectedIdentifier:identifier]) {
+                            continue;
+                        }
                     }
                     [rows addObject:@(index)];
                 }
@@ -817,6 +693,14 @@ static void DPOHookedWillDisplayHeader(id self, SEL _cmd, UITableView *tableView
     if (view.hidden != empty) view.hidden = empty;
 }
 
+static BOOL DPOInstallTableSelectorHook(Class cls, SEL selector, IMP hook, IMP *original) {
+    Class owner = DPOOwnerOfSelector(cls, selector);
+    if (owner == Nil) return NO;
+    if (class_getMethodImplementation(owner, selector) == hook) return YES;
+    MSHookMessageEx(owner, selector, hook, original);
+    return *original != NULL;
+}
+
 static void DPOInstallTableHooks(void) {
     static BOOL installed = NO;
     if (installed) return;
@@ -824,70 +708,41 @@ static void DPOInstallTableHooks(void) {
     Class cls = DPOLookupClass("AWESettingBaseViewController");
     if (cls == Nil) return;
 
-    SEL sectionsSelector = @selector(numberOfSectionsInTableView:);
-    BOOL sectionsHooked = NO;
-    if (DPOOwnerOfSelector(cls, sectionsSelector) == cls) {
-        MSHookMessageEx(cls, sectionsSelector,
-                        (IMP)DPOHookedNumberOfSections,
-                        (IMP *)&DPOOriginalNumberOfSections);
-        sectionsHooked = YES;
-    }
-
-    
-    if (!sectionsHooked) {
+    // 这些 table 方法不一定声明在 AWESettingBaseViewController 自己身上，
+    // 可能在其父类或子类里。按真正实现它的 owner 挂钩，否则整组行映射 hook
+    // 会被静默跳过，导致插件重新插回主页的入口（HJJHelper 等）又被显示出来。
+    if (!DPOInstallTableSelectorHook(cls, @selector(numberOfSectionsInTableView:),
+                                     (IMP)DPOHookedNumberOfSections,
+                                     (IMP *)&DPOOriginalNumberOfSections)) {
         installed = YES;
         DPOLogEvent(@"HOOK", @"未找到 numberOfSectionsInTableView: 实现，跳过行映射");
         return;
     }
 
-    SEL rowsSelector = @selector(tableView:numberOfRowsInSection:);
-    if (DPOOwnerOfSelector(cls, rowsSelector) == cls) {
-        MSHookMessageEx(cls, rowsSelector, (IMP)DPOHookedNumberOfRows, (IMP *)&DPOOriginalNumberOfRows);
-    }
-
-    SEL heightSelector = @selector(tableView:heightForRowAtIndexPath:);
-    if (DPOOwnerOfSelector(cls, heightSelector) == cls) {
-        MSHookMessageEx(cls, heightSelector, (IMP)DPOHookedHeightForRow, (IMP *)&DPOOriginalHeightForRow);
-    }
-
-    SEL cellSelector = @selector(tableView:cellForRowAtIndexPath:);
-    if (DPOOwnerOfSelector(cls, cellSelector) == cls) {
-        MSHookMessageEx(cls, cellSelector, (IMP)DPOHookedCellForRow, (IMP *)&DPOOriginalCellForRow);
-    }
-
-    SEL selectSelector = @selector(tableView:didSelectRowAtIndexPath:);
-    if (DPOOwnerOfSelector(cls, selectSelector) == cls) {
-        MSHookMessageEx(cls, selectSelector, (IMP)DPOHookedDidSelectRow, (IMP *)&DPOOriginalDidSelectRow);
-    }
-
-    
-    SEL headerHeightSelector = @selector(tableView:heightForHeaderInSection:);
-    if (DPOOwnerOfSelector(cls, headerHeightSelector) == cls) {
-        MSHookMessageEx(cls, headerHeightSelector,
-                        (IMP)DPOHookedHeightForHeader,
-                        (IMP *)&DPOOriginalHeightForHeader);
-    }
-
-    SEL headerViewSelector = @selector(tableView:viewForHeaderInSection:);
-    if (DPOOwnerOfSelector(cls, headerViewSelector) == cls) {
-        MSHookMessageEx(cls, headerViewSelector,
-                        (IMP)DPOHookedViewForHeader,
-                        (IMP *)&DPOOriginalViewForHeader);
-    }
-
-    SEL headerTitleSelector = @selector(tableView:titleForHeaderInSection:);
-    if (DPOOwnerOfSelector(cls, headerTitleSelector) == cls) {
-        MSHookMessageEx(cls, headerTitleSelector,
-                        (IMP)DPOHookedTitleForHeader,
-                        (IMP *)&DPOOriginalTitleForHeader);
-    }
-
-    SEL willDisplayHeaderSelector = @selector(tableView:willDisplayHeaderView:forSection:);
-    if (DPOOwnerOfSelector(cls, willDisplayHeaderSelector) == cls) {
-        MSHookMessageEx(cls, willDisplayHeaderSelector,
-                        (IMP)DPOHookedWillDisplayHeader,
-                        (IMP *)&DPOOriginalWillDisplayHeader);
-    }
+    (void)DPOInstallTableSelectorHook(cls, @selector(tableView:numberOfRowsInSection:),
+                                      (IMP)DPOHookedNumberOfRows,
+                                      (IMP *)&DPOOriginalNumberOfRows);
+    (void)DPOInstallTableSelectorHook(cls, @selector(tableView:heightForRowAtIndexPath:),
+                                      (IMP)DPOHookedHeightForRow,
+                                      (IMP *)&DPOOriginalHeightForRow);
+    (void)DPOInstallTableSelectorHook(cls, @selector(tableView:cellForRowAtIndexPath:),
+                                      (IMP)DPOHookedCellForRow,
+                                      (IMP *)&DPOOriginalCellForRow);
+    (void)DPOInstallTableSelectorHook(cls, @selector(tableView:didSelectRowAtIndexPath:),
+                                      (IMP)DPOHookedDidSelectRow,
+                                      (IMP *)&DPOOriginalDidSelectRow);
+    (void)DPOInstallTableSelectorHook(cls, @selector(tableView:heightForHeaderInSection:),
+                                      (IMP)DPOHookedHeightForHeader,
+                                      (IMP *)&DPOOriginalHeightForHeader);
+    (void)DPOInstallTableSelectorHook(cls, @selector(tableView:viewForHeaderInSection:),
+                                      (IMP)DPOHookedViewForHeader,
+                                      (IMP *)&DPOOriginalViewForHeader);
+    (void)DPOInstallTableSelectorHook(cls, @selector(tableView:titleForHeaderInSection:),
+                                      (IMP)DPOHookedTitleForHeader,
+                                      (IMP *)&DPOOriginalTitleForHeader);
+    (void)DPOInstallTableSelectorHook(cls, @selector(tableView:willDisplayHeaderView:forSection:),
+                                      (IMP)DPOHookedWillDisplayHeader,
+                                      (IMP *)&DPOOriginalWillDisplayHeader);
 
     installed = YES;
     DPOLogEvent(@"HOOK", @"数据源行映射 hook 已安装（rows=%@ cell=%@ select=%@）",
@@ -967,55 +822,50 @@ static void DPOScheduleInstall(NSInteger attempt) {
     });
 }
 
-#pragma mark - 看见即收录（插件自绘 TableView）
+static void (*DPOOriginalSetTableHeaderView)(id, SEL, UIView *) = NULL;
 
-// 有插件不用抖音的 AWESettingSectionModel，自己搭 VC + UITableView（AwemeX 就是）。
-// 这类页面的行 harvest 完全看不见，只能在实际渲染时把标题捞出来、靠「类属于哪个
-// 镜像」反推归属。只对第三方类生效，宿主/系统表格一律放行。
-
-static void (*DPOOriginalWillDisplayCell)(id, SEL, UITableView *, UITableViewCell *, NSIndexPath *) = NULL;
-
-static void DPOHookedWillDisplayCell(id self, SEL _cmd, UITableView *tableView,
-                                     UITableViewCell *cell, NSIndexPath *indexPath) {
-    if (DPOOriginalWillDisplayCell != NULL) {
-        DPOOriginalWillDisplayCell(self, _cmd, tableView, cell, indexPath);
+static UIViewController *DPOViewControllerForTableView(UITableView *tableView) {
+    UIResponder *responder = tableView.nextResponder;
+    while (responder != nil) {
+        if ([responder isKindOfClass:[UIViewController class]]) return (UIViewController *)responder;
+        responder = responder.nextResponder;
     }
-
-    @try {
-        // 先做廉价的归属判断，再碰 cell。旧实现反过来：先 DPOCellTitle
-        // （递归扫 UILabel + 每个 label 转窗口坐标），发现不是插件表格才 return。
-        // 信息流、搜索、评论这些宿主表格每滚一屏都要白跑一遍，纯浪费主线程。
-        NSString *image = DPOPluginImageForClass([(id)tableView.dataSource class]);
-        if (image.length == 0) image = DPOPluginImageForClass([(id)tableView.delegate class]);
-        if (image.length == 0) image = DPOPluginImageForClass([cell class]);
-        if (image.length == 0) return;
-
-        // 收纳页/日志页自己的表格不算；插件页的 cell 才收。
-        UIViewController *top = DPOTopViewController();
-        if (top == nil || [NSStringFromClass([top class]) hasPrefix:@"DPO"]) return;
-
-        NSString *title = DPOCellTitle(cell);
-        if (title.length == 0) return;
-
-        [DPOHarvester captureSeenTitle:title ownerImage:image];
-    } @catch (__unused NSException *exception) {
-    }
+    return nil;
 }
 
-static void DPOInstallCellCaptureHook(void) {
-    static BOOL installed = NO;
-    if (installed) return;
-
-    Class cls = [UITableView class];
-    SEL selector = NSSelectorFromString(@"_willDisplayCell:forRowAtIndexPath:");
-    if (![cls instancesRespondToSelector:selector]) {
-        DPOLogEvent(@"HOOK", @"UITableView 缺少 _willDisplayCell:，跳过看见即收录");
+static void DPOHookedSetTableHeaderView(id self, SEL _cmd, UIView *header) {
+    if (header == nil || DPOOriginalSetTableHeaderView == NULL) {
+        if (DPOOriginalSetTableHeaderView != NULL) {
+            DPOOriginalSetTableHeaderView(self, _cmd, header);
+        }
         return;
     }
-
-    MSHookMessageEx(cls, selector, (IMP)DPOHookedWillDisplayCell, (IMP *)&DPOOriginalWillDisplayCell);
-    installed = YES;
-    DPOLogEvent(@"HOOK", @"已挂 UITableView _willDisplayCell:forRowAtIndexPath:（看见即收录）");
+    @try {
+        UITableView *tableView = (UITableView *)self;
+        UIViewController *vc = DPOViewControllerForTableView(tableView);
+        id viewModel = nil;
+        @try {
+            viewModel = [vc valueForKey:@"viewModel"];
+        } @catch (__unused NSException *exception) {
+        }
+        BOOL mainSettings = (viewModel != nil && DPOIsMainSettingsViewModel(viewModel)) ||
+            (vc != nil && [NSStringFromClass([vc class]) containsString:@"SettingsTableViewController"]);
+        if (mainSettings && [DPOHarvester isPluginHeaderView:header]) {
+            // 第三方插件表头不显示，但对象仍留在 tableView 表头引用上：
+            // 高度收为 0 且透明隐藏，既不会闪，又能保住插件点击回调依赖的视图层级。
+            [DPOHarvester setSuppressedHeader:header forTableView:tableView];
+            header.hidden = YES;
+            header.alpha = 0.0;
+            header.userInteractionEnabled = NO;
+            CGRect frame = header.frame;
+            frame.size.height = 0.0;
+            header.frame = frame;
+            DPOOriginalSetTableHeaderView(self, _cmd, header);
+            return;
+        }
+    } @catch (__unused NSException *exception) {
+    }
+    DPOOriginalSetTableHeaderView(self, _cmd, header);
 }
 
 #pragma mark - 入口
@@ -1028,10 +878,16 @@ static void DPOInstallCellCaptureHook(void) {
         
         [DPOHarvester recoverQuarantineIfNeeded];
 
-        
+        // 主设置页的第三方表头在赋值时就拦掉，不再依赖布局/轮询去隐藏。
+        SEL headerSelector = @selector(setTableHeaderView:);
+        if ([[UITableView class] instancesRespondToSelector:headerSelector]) {
+            MSHookMessageEx([UITableView class], headerSelector,
+                            (IMP)DPOHookedSetTableHeaderView,
+                            (IMP *)&DPOOriginalSetTableHeaderView);
+        }
+
         DPOInstallContainerHooks();
         DPOInstallTableHooks();
-        DPOInstallCellCaptureHook();
 
         
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)),
