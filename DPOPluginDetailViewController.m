@@ -1,5 +1,4 @@
 
-
 #import "DPOPluginDetailViewController.h"
 #import "DPOHarvester.h"
 #import "DPOViews.h"
@@ -9,7 +8,6 @@
 @interface DPOPluginDetailViewController () <UITableViewDataSource, UITableViewDelegate>
 @property (nonatomic, strong) DPOPluginGroup *group;
 @property (nonatomic, strong) UITableView *tableView;
-@property (nonatomic, strong) UIVisualEffectView *blurView;
 @end
 
 @implementation DPOPluginDetailViewController
@@ -26,18 +24,7 @@
     [super viewDidLoad];
 
     self.title = self.group.name;
-    self.view.backgroundColor = DPOColorBackground();
-
-    _blurView = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialLight]];
-    _blurView.translatesAutoresizingMaskIntoConstraints = NO;
-    _blurView.userInteractionEnabled = NO;
-    [self.view addSubview:_blurView];
-
-    UIView *tint = [[UIView alloc] init];
-    tint.translatesAutoresizingMaskIntoConstraints = NO;
-    tint.backgroundColor = [UIColor.whiteColor colorWithAlphaComponent:0.45];
-    tint.userInteractionEnabled = NO;
-    [self.view addSubview:tint];
+    self.view.backgroundColor = DPOPageBackgroundColor();
 
     _tableView = [[UITableView alloc] initWithFrame:CGRectZero style:UITableViewStyleInsetGrouped];
     _tableView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -46,32 +33,64 @@
     _tableView.backgroundColor = UIColor.clearColor;
     _tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     _tableView.rowHeight = UITableViewAutomaticDimension;
-    _tableView.estimatedRowHeight = 56;
-    _tableView.contentInset = UIEdgeInsetsMake(6, 0, 28, 0);
+    _tableView.estimatedRowHeight = 64;
+    if (@available(iOS 15.0, *)) {
+        _tableView.sectionHeaderTopPadding = 0;
+    }
     [_tableView registerClass:[DPOFeatureCell class] forCellReuseIdentifier:@"feature"];
     [self.view addSubview:_tableView];
 
     [NSLayoutConstraint activateConstraints:@[
-        [_blurView.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [_blurView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-        [_blurView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_blurView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-
-        [tint.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [tint.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-        [tint.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [tint.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-
         [_tableView.topAnchor constraintEqualToAnchor:self.view.topAnchor],
         [_tableView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
         [_tableView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_tableView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
     ]];
+
+    _tableView.tableHeaderView = [self dpo_makeHeroHeader];
+}
+
+- (UIView *)dpo_makeHeroHeader {
+    CGFloat width = self.view.bounds.size.width;
+    UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 112)];
+
+    DPOGlassCardView *card = [[DPOGlassCardView alloc] initWithCornerRadius:16.0];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    [container addSubview:card];
+
+    DPOPluginHeaderView *header = [[DPOPluginHeaderView alloc] initWithFrame:CGRectZero];
+    header.translatesAutoresizingMaskIntoConstraints = NO;
+    [header configureWithGroup:self.group];
+    [card.contentView addSubview:header];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [card.topAnchor constraintEqualToAnchor:container.topAnchor constant:8],
+        [card.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:16],
+        [card.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-16],
+        [card.heightAnchor constraintEqualToConstant:92],
+
+        [header.topAnchor constraintEqualToAnchor:card.contentView.topAnchor],
+        [header.leadingAnchor constraintEqualToAnchor:card.contentView.leadingAnchor],
+        [header.trailingAnchor constraintEqualToAnchor:card.contentView.trailingAnchor],
+        [header.bottomAnchor constraintEqualToAnchor:card.contentView.bottomAnchor],
+    ]];
+    return container;
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     self.navigationController.navigationBarHidden = NO;
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    UIView *header = self.tableView.tableHeaderView;
+    if (header != nil && fabs(header.frame.size.width - self.tableView.bounds.size.width) > 0.5) {
+        CGRect frame = header.frame;
+        frame.size.width = self.tableView.bounds.size.width;
+        header.frame = frame;
+        self.tableView.tableHeaderView = header;
+    }
 }
 
 #pragma mark - 数据
@@ -89,27 +108,7 @@
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    NSString *version = self.group.version.length > 0
-                            ? [NSString stringWithFormat:@" · v%@", self.group.version]
-                            : @"";
-    return [NSString stringWithFormat:@"%lu 个功能%@",
-            (unsigned long)self.features.count, version];
-}
-
-- (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
-    UIView *container = [[UIView alloc] initWithFrame:CGRectMake(0, 0, tableView.bounds.size.width, 30)];
-    container.backgroundColor = UIColor.clearColor;
-
-    UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(20, 6, container.bounds.size.width - 40, 18)];
-    label.font = DPOFont(11.5, UIFontWeightMedium);
-    label.textColor = DPOColorTertiary();
-    label.text = [self tableView:tableView titleForHeaderInSection:section];
-    [container addSubview:label];
-    return container;
-}
-
-- (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
-    return 30.0;
+    return @"插件功能";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
