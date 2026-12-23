@@ -155,6 +155,8 @@
         [_separator.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor],
         [_separator.heightAnchor constraintEqualToConstant:0.5],
     ]];
+    // 插件功能列表不显示上下分割线
+    _separator.hidden = YES;
 }
 
 - (void)prepareForReuse {
