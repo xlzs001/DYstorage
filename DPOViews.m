@@ -778,20 +778,20 @@ static __weak UIView *DPOCurrentGlassPopup = nil;
         card.transform = CGAffineTransformMakeScale(0.9, 0.9);
         [overlay addSubview:card];
 
-        UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:DPOGlassBlurEffect()];
+        UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:
+            [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialLight]];
         glass.translatesAutoresizingMaskIntoConstraints = NO;
         glass.layer.cornerRadius = 26.0;
         glass.layer.cornerCurve = kCACornerCurveContinuous;
         glass.clipsToBounds = YES;
-        glass.layer.borderWidth = 0.8;
-        glass.layer.borderColor = DPOGlassBorderColor().CGColor;
+        glass.layer.borderWidth = 1.0 / UIScreen.mainScreen.scale;
+        glass.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.62].CGColor;
         [card addSubview:glass];
-        DPOApplyGlassEffect(glass);
 
         // 清透感：极淡白 tint
         UIView *tint = [[UIView alloc] init];
         tint.translatesAutoresizingMaskIntoConstraints = NO;
-        tint.backgroundColor = DPOGlassFillColor();
+        tint.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
         tint.userInteractionEnabled = NO;
         [glass.contentView addSubview:tint];
 
