@@ -15,6 +15,10 @@ FOUNDATION_EXPORT UIColor *DPOColorFill(void);
 
 FOUNDATION_EXPORT NSArray<UIColor *> *DPOAvatarColors(NSInteger seed);
 
+/// 读取系统级浅色/深色（不依赖 App 自身可能写死的界面样式）
+FOUNDATION_EXPORT UIUserInterfaceStyle DPOSystemInterfaceStyle(void);
+FOUNDATION_EXPORT BOOL DPOSystemIsDarkMode(void);
+
 FOUNDATION_EXPORT UIFont *DPOFont(CGFloat size, UIFontWeight weight);
 FOUNDATION_EXPORT UIFont *DPOFontMonospaced(CGFloat size, UIFontWeight weight);
 

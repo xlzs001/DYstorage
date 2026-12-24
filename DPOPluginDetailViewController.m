@@ -22,6 +22,12 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    if (@available(iOS 13.0, *)) {
+        UIUserInterfaceStyle style = DPOSystemInterfaceStyle();
+        if (style != UIUserInterfaceStyleUnspecified) {
+            self.overrideUserInterfaceStyle = style;
+        }
+    }
 
     self.title = self.group.name;
     self.view.backgroundColor = DPOPageBackgroundColor();
@@ -47,7 +53,6 @@
         [_tableView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
     ]];
 
-    _tableView.tableHeaderView = [self dpo_makeHeroHeader];
 }
 
 - (UIView *)dpo_makeHeroHeader {
@@ -79,6 +84,12 @@
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    if (@available(iOS 13.0, *)) {
+        UIUserInterfaceStyle style = DPOSystemInterfaceStyle();
+        if (style != UIUserInterfaceStyleUnspecified) {
+            self.overrideUserInterfaceStyle = style;
+        }
+    }
     self.navigationController.navigationBarHidden = NO;
 }
 
@@ -108,7 +119,7 @@
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return @"插件功能";
+    return nil;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {

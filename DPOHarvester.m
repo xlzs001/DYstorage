@@ -313,6 +313,16 @@ static AWESettingItemModel *DPOFindDonorItem(NSArray *sections) {
     return nil;
 }
 
+static NSString *DPONormalizeVersionText(NSString *version) {
+    if (![version isKindOfClass:[NSString class]]) return @"";
+    NSString *text = [version stringByTrimmingCharactersInSet:
+                          [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    while (text.length > 1 && ([text hasPrefix:@"v"] || [text hasPrefix:@"V"])) {
+        text = [text substringFromIndex:1];
+    }
+    return text;
+}
+
 static DPOFeature *DPOMakeFeature(AWESettingItemModel *item,
                                   NSString *image,
                                   AWESettingSectionModel *section,
@@ -598,6 +608,7 @@ static NSArray<NSString *> *DPOActivationTrailSnapshot(void);
                                       section:(AWESettingSectionModel *)section
                                         owner:(NSString *)owner;
 + (BOOL)dpo_looksLikeVersion:(NSString *)text;
++ (NSString *)dpo_versionFromText:(NSString *)text;
 + (BOOL)dpo_isUsablePluginTitle:(NSString *)title;
 + (NSArray *)handleSubPageViewModel:(AWESettingBaseViewModel *)vm sections:(NSArray *)sections;
 + (void)mergeNestedFeatures:(NSArray<DPOFeature *> *)features;
@@ -770,6 +781,22 @@ static char DPOSuppressedHeaderKey;
         if (changed) DPOSectionReplaceItems(section, kept);
     }
     return removed;
+}
+
++ (NSString *)dpo_versionFromText:(NSString *)text {
+    if (text.length == 0 || text.length > 64) return nil;
+    static NSRegularExpression *regex = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        regex = [NSRegularExpression regularExpressionWithPattern:@"(?:^|[^0-9A-Za-z])([vV]?[0-9]+(?:\\.[0-9]+)+(?:-[0-9A-Za-z.]+)?)"
+                                                          options:0
+                                                            error:NULL];
+    });
+    NSTextCheckingResult *match = [regex firstMatchInString:text
+                                                   options:0
+                                                     range:NSMakeRange(0, text.length)];
+    if (match == nil || match.numberOfRanges < 2) return nil;
+    return [text substringWithRange:[match rangeAtIndex:1]];
 }
 
 + (BOOL)dpo_looksLikeVersion:(NSString *)text {
@@ -1449,7 +1476,7 @@ static NSString *DPOSectionsSignature(NSArray *sections) {
             DPOPluginGroup *group = [[DPOPluginGroup alloc] init];
             group.imagePath = image;
             group.name = info.displayName.length > 0 ? info.displayName : DPOPluginDisplayNameFromPath(image);
-            group.version = info.version;
+            group.version = DPONormalizeVersionText(info.version);
             group.packageID = info.packageID;
             group.features = byImage[image];
             group.iconName = [self dpo_iconNameForFeatures:group.features];
@@ -1459,11 +1486,17 @@ static NSString *DPOSectionsSignature(NSArray *sections) {
             
             if (group.version.length == 0) {
                 for (DPOFeature *feature in group.features) {
-                    if ([self dpo_looksLikeVersion:feature.subtitle]) {
-                        group.version = feature.subtitle;
+                    NSString *version = DPONormalizeVersionText([self dpo_versionFromText:feature.subtitle]);
+                    if (version.length == 0) version = DPONormalizeVersionText([self dpo_versionFromText:feature.title]);
+                    if (version.length > 0) {
+                        group.version = version;
                         break;
                     }
                 }
+            }
+            if (group.version.length == 0) {
+                NSString *byName = [[DPOPackageResolver shared] versionForPluginName:group.name];
+                if (byName.length) group.version = DPONormalizeVersionText(byName);
             }
             if (info.packageID.length == 0 && group.features.count == 1) {
                 NSString *title = group.features.firstObject.title;
@@ -1871,7 +1904,7 @@ static void DPOScheduleCaptureFlush(void) {
         DPOPluginGroup *group = [[DPOPluginGroup alloc] init];
         group.imagePath = image;
         group.name = info.displayName.length > 0 ? info.displayName : DPOPluginDisplayNameFromPath(image);
-        group.version = info.version;
+        group.version = DPONormalizeVersionText(info.version);
         group.packageID = info.packageID;
         group.features = byImage[image];
         group.iconName = [self dpo_iconNameForFeatures:group.features];
@@ -1879,11 +1912,17 @@ static void DPOScheduleCaptureFlush(void) {
 
         if (group.version.length == 0) {
             for (DPOFeature *feature in group.features) {
-                if ([self dpo_looksLikeVersion:feature.subtitle]) {
-                    group.version = feature.subtitle;
+                NSString *version = DPONormalizeVersionText([self dpo_versionFromText:feature.subtitle]);
+                if (version.length == 0) version = DPONormalizeVersionText([self dpo_versionFromText:feature.title]);
+                if (version.length > 0) {
+                    group.version = version;
                     break;
                 }
             }
+        }
+        if (group.version.length == 0) {
+            NSString *byName = [[DPOPackageResolver shared] versionForPluginName:group.name];
+            if (byName.length) group.version = DPONormalizeVersionText(byName);
         }
         if (info.packageID.length == 0 && group.features.count == 1) {
             NSString *title = group.features.firstObject.title;

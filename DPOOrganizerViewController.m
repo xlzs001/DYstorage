@@ -9,6 +9,7 @@
 #import "DPODiagnostics.h"
 #import "DPOLogViewController.h"
 #import "DPOLogCenter.h"
+#import "DPOPluginDetailViewController.h"
 
 #pragma mark - 搜索结果分组
 
@@ -24,64 +25,6 @@
         _features = [NSMutableArray array];
     }
     return self;
-}
-@end
-
-#pragma mark - 背景粒子
-
-@interface DPOParticleBackdropView : UIView
-@end
-
-@implementation DPOParticleBackdropView
-- (instancetype)initWithFrame:(CGRect)frame {
-    self = [super initWithFrame:frame];
-    if (self) {
-        self.userInteractionEnabled = NO;
-        self.backgroundColor = UIColor.clearColor;
-        self.clipsToBounds = YES;
-    }
-    return self;
-}
-
-- (void)layoutSubviews {
-    [super layoutSubviews];
-    if (self.layer.sublayers.count > 0) return;
-    static const CGFloat seeds[26][5] = {
-        {0.10,0.06,3.0,0.20,0.6},{0.70,0.03,4.0,0.16,2.4},{0.86,0.11,2.5,0.22,4.1},
-        {0.16,0.17,4.5,0.13,1.2},{0.58,0.20,3.0,0.18,3.0},{0.93,0.24,3.5,0.15,5.0},
-        {0.07,0.33,2.5,0.18,2.0},{0.25,0.40,5.0,0.10,0.4},{0.62,0.36,3.0,0.16,4.4},
-        {0.92,0.43,2.5,0.20,1.6},{0.12,0.50,4.0,0.12,3.5},{0.48,0.54,2.5,0.18,0.9},
-        {0.80,0.58,5.0,0.11,5.3},{0.20,0.64,3.0,0.16,2.8},{0.66,0.69,3.5,0.14,1.1},
-        {0.95,0.73,2.5,0.18,4.0},{0.06,0.78,3.5,0.14,0.2},{0.38,0.82,4.0,0.12,3.8},
-        {0.78,0.86,3.0,0.17,2.2},{0.15,0.91,2.5,0.20,5.1},{0.56,0.94,4.5,0.12,1.4},
-        {0.90,0.96,3.0,0.16,3.2},{0.30,0.26,2.0,0.20,4.7},{0.74,0.47,2.0,0.18,0.8},
-        {0.42,0.12,2.0,0.16,2.6},{0.84,0.34,2.0,0.18,4.9}
-    };
-    for (NSUInteger i = 0; i < 26; i++) {
-        CGFloat x = seeds[i][0] * CGRectGetWidth(self.bounds);
-        CGFloat y = seeds[i][1] * CGRectGetHeight(self.bounds);
-        CGFloat size = seeds[i][2];
-        CALayer *dot = [CALayer layer];
-        dot.frame = CGRectMake(x, y, size, size);
-        dot.cornerRadius = size / 2.0;
-        dot.backgroundColor = [UIColor colorWithRed:0.43 green:0.68 blue:1.0
-                                             alpha:seeds[i][3]].CGColor;
-        dot.shadowColor = [UIColor colorWithRed:0.40 green:0.65 blue:1.0 alpha:1.0].CGColor;
-        dot.shadowOpacity = 0.55;
-        dot.shadowRadius = size * 1.4;
-        dot.shadowOffset = CGSizeZero;
-        dot.shadowPath = [UIBezierPath bezierPathWithOvalInRect:dot.bounds].CGPath;
-        // 轻微上下浮动，幅度小、静态层，不占 CPU。
-        CABasicAnimation *floatAnim = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
-        floatAnim.fromValue = @(-3.0);
-        floatAnim.toValue = @(3.0);
-        floatAnim.duration = 3.5 + seeds[i][4];
-        floatAnim.autoreverses = YES;
-        floatAnim.repeatCount = HUGE_VALF;
-        floatAnim.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-        [dot addAnimation:floatAnim forKey:@"float"];
-        [self.layer addSublayer:dot];
-    }
 }
 @end
 
@@ -162,7 +105,7 @@
 }
 @end
 
-@interface DPOOrganizerViewController () <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate>
+@interface DPOOrganizerViewController () <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate, UIGestureRecognizerDelegate>
 
 @property (nonatomic, weak) AWESettingBaseViewModel *viewModel;
 
@@ -170,6 +113,7 @@
 @property (nonatomic, strong) CAGradientLayer *heroGradient;
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UILabel *subtitleLabel;
+@property (nonatomic, weak) id<UIGestureRecognizerDelegate> previousPopDelegate;
 @property (nonatomic, strong) DPOGlassCardView *searchContainer;
 @property (nonatomic, strong) UIImageView *searchIcon;
 @property (nonatomic, strong) UITextField *searchField;
@@ -210,7 +154,6 @@
 
     
     self.view.backgroundColor = DPOPageBackgroundColor();
-    [self dpo_setupGlassBackground];
     [self dpo_setupHeader];
     [self dpo_setupSearch];
     [self dpo_setupTableAndFooter];
@@ -226,6 +169,10 @@
     [center addObserver:self
                selector:@selector(dpo_storeDidUpdate:)
                    name:DPOPluginInfoDidUpdateNotification
+                 object:nil];
+    [center addObserver:self
+               selector:@selector(dpo_systemAppearanceDidChange:)
+                   name:UIApplicationDidBecomeActiveNotification
                  object:nil];
 
     
@@ -244,17 +191,44 @@
     });
 }
 
+- (void)dpo_systemAppearanceDidChange:(NSNotification *)notification {
+    if (@available(iOS 13.0, *)) {
+        UIUserInterfaceStyle style = DPOSystemInterfaceStyle();
+        if (style != UIUserInterfaceStyleUnspecified) {
+            self.overrideUserInterfaceStyle = style;
+            [self.tableView reloadData];
+        }
+    }
+}
+
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    if (@available(iOS 13.0, *)) {
+        UIUserInterfaceStyle style = DPOSystemInterfaceStyle();
+        if (style != UIUserInterfaceStyleUnspecified) {
+            self.overrideUserInterfaceStyle = style;
+        }
+    }
     self.navigationController.navigationBarHidden = YES;
 
     
     
     UIGestureRecognizer *popGesture = self.navigationController.interactivePopGestureRecognizer;
-    popGesture.enabled = YES;
+    if (popGesture != nil) {
+        if (popGesture.delegate != self) self.previousPopDelegate = popGesture.delegate;
+        popGesture.delegate = self;
+        popGesture.enabled = self.navigationController.viewControllers.count > 1;
+    }
 
     
     [self dpo_reloadGroupsForce:NO];
+}
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
+    if (gestureRecognizer == self.navigationController.interactivePopGestureRecognizer) {
+        return self.navigationController.viewControllers.count > 1;
+    }
+    return YES;
 }
 
 - (BOOL)accessibilityPerformEscape {
@@ -294,6 +268,14 @@
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+}
+
+- (void)viewDidDisappear:(BOOL)animated {
+    [super viewDidDisappear:animated];
+    UIGestureRecognizer *popGesture = self.navigationController.interactivePopGestureRecognizer;
+    if (popGesture != nil && popGesture.delegate == self) {
+        popGesture.delegate = self.previousPopDelegate;
+    }
 }
 
 #pragma mark - 外观
@@ -420,18 +402,6 @@
     ]];
 }
 
-- (void)dpo_setupGlassBackground {
-    self.view.backgroundColor = DPOPageBackgroundColor();
-    DPOParticleBackdropView *backdrop = [[DPOParticleBackdropView alloc] initWithFrame:self.view.bounds];
-    backdrop.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.view addSubview:backdrop];
-    [NSLayoutConstraint activateConstraints:@[
-        [backdrop.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [backdrop.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [backdrop.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [backdrop.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-    ]];
-}
 
 - (void)dpo_setupTableAndFooter {
     // 固定宽度圆角白卡：不使用 insetGrouped，避免 iOS 上出现横向偏移/可左右滑动。
@@ -959,6 +929,31 @@
         [DPOHarvester activateFeature:target from:self];
         return;
     }
+
+    // 这个插件只有开关行、没有可点开的设置页（例如 DYLoginRepair）：
+    // 进入插件详情页，把开关作为真正的 UISwitch 展示并可直接切换。
+    BOOL hasSwitchFeature = NO;
+    for (DPOFeature *feature in group.features) {
+        if (feature.isSwitch && feature.item != nil) {
+            hasSwitchFeature = YES;
+            break;
+        }
+    }
+    if (hasSwitchFeature) {
+        DPOPluginDetailViewController *detail =
+            [[DPOPluginDetailViewController alloc] initWithGroup:group];
+        UINavigationController *navigation = self.navigationController;
+        if (navigation != nil) {
+            [navigation pushViewController:detail animated:YES];
+        } else {
+            UINavigationController *wrapper =
+                [[UINavigationController alloc] initWithRootViewController:detail];
+            wrapper.modalPresentationStyle = UIModalPresentationFullScreen;
+            [self presentViewController:wrapper animated:YES completion:nil];
+        }
+        return;
+    }
+
     if ([DPOHarvester openPluginSettingsPageForImage:group.imagePath from:self]) return;
 
     [DPOToast show:[NSString stringWithFormat:@"%@ 没有可打开的设置页", group.name]];

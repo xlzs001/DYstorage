@@ -59,6 +59,27 @@ NSArray<UIColor *> *DPOAvatarColors(NSInteger seed) {
     return palette[(NSUInteger)index];
 }
 
+UIUserInterfaceStyle DPOSystemInterfaceStyle(void) {
+    if (@available(iOS 13.0, *)) {
+        UIUserInterfaceStyle style = UIScreen.mainScreen.traitCollection.userInterfaceStyle;
+        if (style == UIUserInterfaceStyleUnspecified) {
+            style = UITraitCollection.currentTraitCollection.userInterfaceStyle;
+        }
+        if (style == UIUserInterfaceStyleUnspecified) {
+            style = UIApplication.sharedApplication.windows.firstObject.traitCollection.userInterfaceStyle;
+        }
+        return style;
+    }
+    return UIUserInterfaceStyleUnspecified;
+}
+
+BOOL DPOSystemIsDarkMode(void) {
+    if (@available(iOS 13.0, *)) {
+        return DPOSystemInterfaceStyle() == UIUserInterfaceStyleDark;
+    }
+    return NO;
+}
+
 UIFont *DPOFont(CGFloat size, UIFontWeight weight) {
     UIFont *font = [UIFont systemFontOfSize:size weight:weight];
     if (font != nil) return font;
@@ -97,7 +118,11 @@ UIColor *DPOGlassSpecularColor(void) {
 }
 
 UIColor *DPOGlassShadowColor(void) {
-    return [UIColor colorWithWhite:0.0 alpha:0.05];
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *trait) {
+        return trait.userInterfaceStyle == UIUserInterfaceStyleDark
+                   ? [UIColor colorWithWhite:0.0 alpha:0.32]
+                   : [UIColor colorWithWhite:0.0 alpha:0.05];
+    }];
 }
 
 CGFloat DPOGlassCornerRadius(void) {
@@ -109,7 +134,9 @@ CGFloat DPOGlassCapsuleRadius(void) {
 }
 
 UIBlurEffect *DPOGlassBlurEffect(void) {
-    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialLight];
+    // SystemThinMaterial 会跟随系统深色/浅色模式自动切换，旧代码写死 Light
+    // 导致深色模式下收纳页卡片仍然是刺眼的浅色毛玻璃。
+    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterial];
 }
 
 void DPOApplyGlassEffect(UIVisualEffectView *blurView) {
@@ -139,8 +166,12 @@ void DPOApplyGlassEffect(UIVisualEffectView *blurView) {
             if (effect != nil && [effect isKindOfClass:[UIBlurEffect class]]) {
                 SEL setTint = NSSelectorFromString(@"setTintColor:");
                 if ([effect respondsToSelector:setTint]) {
-                    ((void (*)(id, SEL, id))objc_msgSend)(effect, setTint,
-                                                          [UIColor.whiteColor colorWithAlphaComponent:0.08]);
+                    UIColor *glassTint = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *trait) {
+                        return trait.userInterfaceStyle == UIUserInterfaceStyleDark
+                                   ? [UIColor.whiteColor colorWithAlphaComponent:0.06]
+                                   : [UIColor.whiteColor colorWithAlphaComponent:0.10];
+                    }];
+                    ((void (*)(id, SEL, id))objc_msgSend)(effect, setTint, glassTint);
                 }
                 SEL setInteractive = NSSelectorFromString(@"setInteractive:");
                 if ([effect respondsToSelector:setInteractive]) {

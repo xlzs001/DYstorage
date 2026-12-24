@@ -14,6 +14,7 @@ static NSString *const DPOOverridePath = @"/var/mobile/Library/Preferences/com.d
 - (void)_parseStatusContent:(NSString *)content into:(NSMutableDictionary<NSString *, NSDictionary *> *)packages;
 - (void)_commitStanza:(NSDictionary *)stanza into:(NSMutableDictionary<NSString *, NSDictionary *> *)packages;
 - (NSString *)_cleanVersion:(NSString *)version;
+- (NSString *)_embeddedVersionForPath:(NSString *)path;
 - (void)_publishInfo:(DPOPluginInfo *)info forPath:(NSString *)path;
 - (DPOPluginInfo *)_placeholderForPath:(NSString *)path;
 - (void)_persistResolvedInfo:(DPOPluginInfo *)info;
@@ -222,12 +223,80 @@ static NSString *const DPOOverridePath = @"/var/mobile/Library/Preferences/com.d
         info.packageID = packageID;
         info.resolved = YES;
     } else {
-        
         info.resolved = YES;
+    }
+    if (info.version.length == 0) {
+        NSString *embedded = [self _embeddedVersionForPath:path];
+        if (embedded.length) info.version = [self _cleanVersion:embedded];
     }
 
     [self _publishInfo:info forPath:path];
     [self _finishResolving:info];
+}
+
+- (NSString *)_embeddedVersionForPath:(NSString *)path {
+    NSData *data = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:NULL];
+    if (data.length < 4) return nil;
+    const unsigned char *bytes = data.bytes;
+    NSUInteger length = data.length;
+    NSMutableSet<NSString *> *candidates = [NSMutableSet set];
+    char token[32];
+    NSUInteger n = 0;
+    BOOL overflow = NO;
+    for (NSUInteger i = 0; i <= length; i++) {
+        unsigned char c = (i < length) ? bytes[i] : 0;
+        BOOL printable = (c >= 0x21 && c <= 0x7e);
+        if (printable && n < sizeof(token) - 1) {
+            token[n++] = (char)c;
+        } else {
+            if (printable) overflow = YES;
+            if (n >= 3 && n <= 24 && !overflow) {
+                token[n] = '\0';
+                NSString *t = [NSString stringWithUTF8String:token];
+                if (t.length) {
+                    NSUInteger idx = 0;
+                    if (t.length && ([t characterAtIndex:0] == 'v' || [t characterAtIndex:0] == 'V')) idx = 1;
+                    BOOL valid = idx < t.length;
+                    int dots = 0, digits = 0;
+                    BOOL lastDot = YES;
+                    for (; valid && idx < t.length; idx++) {
+                        unichar ch = [t characterAtIndex:idx];
+                        if (ch >= '0' && ch <= '9') { digits++; lastDot = NO; }
+                        else if (ch == '.') { if (lastDot) valid = NO; else { dots++; lastDot = YES; } }
+                        else if (ch == '-' && dots >= 1 && !lastDot) { break; }
+                        else valid = NO;
+                    }
+                    if (valid && digits > 0 && dots >= 1 && !lastDot) {
+                        [candidates addObject:t];
+                        if (candidates.count > 1) return nil; // ambiguous: don't guess
+                    }
+                }
+            }
+            n = 0;
+            overflow = NO;
+        }
+    }
+    return candidates.count == 1 ? candidates.anyObject : nil;
+}
+
+- (NSString *)versionForPluginName:(NSString *)name {
+    NSString *target = [DPOSafeString(name) stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (target.length == 0) return nil;
+    [self _ensureLoaded];
+    NSString *lower = target.lowercaseString;
+    NSString *best = nil;
+    for (NSString *packageID in _packages) {
+        NSDictionary *pkg = _packages[packageID];
+        if (![pkg isKindOfClass:[NSDictionary class]]) continue;
+        NSString *pname = DPOSafeString(pkg[@"name"]);
+        if (pname.length == 0) continue;
+        NSString *plower = pname.lowercaseString;
+        NSString *version = [self _cleanVersion:DPOSafeString(pkg[@"version"])];
+        if (version.length == 0) continue;
+        if ([plower isEqualToString:lower]) return version;
+        if ((best.length == 0) && ([plower containsString:lower] || [lower containsString:plower])) best = version;
+    }
+    return best;
 }
 
 - (void)_publishInfo:(DPOPluginInfo *)info forPath:(NSString *)path {
@@ -373,7 +442,11 @@ static NSString *const DPOOverridePath = @"/var/mobile/Library/Preferences/com.d
     if (colon.location != NSNotFound) {
         cleaned = [cleaned substringFromIndex:colon.location + 1];
     }
-    return [cleaned stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+    cleaned = [cleaned stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    while (cleaned.length > 1 && ([cleaned hasPrefix:@"v"] || [cleaned hasPrefix:@"V"])) {
+        cleaned = [cleaned substringFromIndex:1];
+    }
+    return cleaned;
 }
 
 @end

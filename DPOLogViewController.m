@@ -15,6 +15,12 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    if (@available(iOS 13.0, *)) {
+        UIUserInterfaceStyle style = DPOSystemInterfaceStyle();
+        if (style != UIUserInterfaceStyleUnspecified) {
+            self.overrideUserInterfaceStyle = style;
+        }
+    }
 
     self.title = @"运行日志";
     self.view.backgroundColor = DPOPageBackgroundColor();
@@ -99,6 +105,12 @@
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    if (@available(iOS 13.0, *)) {
+        UIUserInterfaceStyle style = DPOSystemInterfaceStyle();
+        if (style != UIUserInterfaceStyleUnspecified) {
+            self.overrideUserInterfaceStyle = style;
+        }
+    }
     [self dpo_reload];
 }
 

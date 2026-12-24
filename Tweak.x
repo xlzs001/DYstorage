@@ -101,10 +101,21 @@ static void (*DPOOriginalBaseViewDidAppear)(id, SEL, BOOL) = NULL;
 static void (*DPOOriginalTableVCDidAppear)(id, SEL, BOOL) = NULL;
 
 static void DPOScheduleBootstrapCleanup(id controller) {
-    // 每次打开主设置页只做一次强制收纳：不再排 2~3 次延时重扫，也不在后台
-    // 持续轮询。所有第三方行由数据源过滤 + 本次强制收纳保证不闪。
+    // 每个设置页控制器实例只在第一次出现时强制收纳一次。
+    // 从收纳页/插件页返回设置页时不再重扫，避免返回瞬间卡顿。
+    static const void *DPOBootstrapDoneKey = &DPOBootstrapDoneKey;
+    static const void *DPOBootstrapPendingKey = &DPOBootstrapPendingKey;
+    if (controller == nil) return;
+    if (objc_getAssociatedObject(controller, DPOBootstrapDoneKey)) return;
+    if (objc_getAssociatedObject(controller, DPOBootstrapPendingKey)) return;
+    objc_setAssociatedObject(controller, DPOBootstrapPendingKey, @YES,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     static BOOL scheduled = NO;
-    if (scheduled) return;
+    if (scheduled) {
+        objc_setAssociatedObject(controller, DPOBootstrapPendingKey, nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
     scheduled = YES;
 
     __weak id weakController = controller;
@@ -113,6 +124,8 @@ static void DPOScheduleBootstrapCleanup(id controller) {
         scheduled = NO;
         id strongController = weakController;
         if (strongController == nil) return;
+        objc_setAssociatedObject(strongController, DPOBootstrapPendingKey, nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
         id viewModel = nil;
         @try {
@@ -120,6 +133,8 @@ static void DPOScheduleBootstrapCleanup(id controller) {
         } @catch (__unused NSException *exception) {
         }
         if (!DPOIsMainSettingsViewModel(viewModel)) return;
+        objc_setAssociatedObject(strongController, DPOBootstrapDoneKey, @YES,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
         DPOInstallOuterSectionHook();
 

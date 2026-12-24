@@ -9,6 +9,15 @@
 
 ---
 
+## 更新日志
+
+### 1.2.7
+
+- 适配系统浅色/深色模式，新增最低抖音版本 40.4.0 兼容；
+- 移除粒子效果，修复返回抖音主页卡顿和侧滑返回异常；
+- 仅含开关的插件（如 DYLoginRepair）可进入详情页操作；
+- 修复版本号显示与缺失版本读取（HJJ、DYIns、DYLoginRepair、通行助手）。
+
 ## 一、它解决什么问题
 
 装了 DYYY、抖增、净化之类的插件后，抖音设置页会被塞进一堆入口：
@@ -71,10 +80,10 @@ make package SCHEME=roothide
 
 | 文件 | 适用环境 |
 | --- | --- |
-| `com.dpo.pluginnest_1.2.6_iphoneos-arm64-rootless.deb` | Dopamine / palera1n rootless / ElleKit |
-| `com.dpo.pluginnest_1.2.6_iphoneos-arm-rootful.deb` | unc0ver / checkra1n / 传统 rootful |
-| `com.dpo.pluginnest_1.2.6_iphoneos-arm64e-roothide.deb` | roothide Bootstrap |
-| `DYstorage_1.2.6.dylib` | 手动注入（arm64 + arm64e） |
+| `com.dpo.pluginnest_1.2.7_iphoneos-arm64-rootless.deb` | Dopamine / palera1n rootless / ElleKit |
+| `com.dpo.pluginnest_1.2.7_iphoneos-arm-rootful.deb` | unc0ver / checkra1n / 传统 rootful |
+| `com.dpo.pluginnest_1.2.7_iphoneos-arm64e-roothide.deb` | roothide Bootstrap |
+| `DYstorage_1.2.7.dylib` | 手动注入（arm64 + arm64e） |
 
 发布页：<https://github.com/xlzs001/DYstorage/releases>
 

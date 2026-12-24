@@ -11,6 +11,16 @@
 @property (nonatomic, assign) CGFloat cornerRadius;
 @end
 
+static NSString *DPODisplayVersion(NSString *version) {
+    if (![version isKindOfClass:[NSString class]]) return @"";
+    NSString *text = [version stringByTrimmingCharactersInSet:
+                          [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    while (text.length > 1 && ([text hasPrefix:@"v"] || [text hasPrefix:@"V"])) {
+        text = [text substringFromIndex:1];
+    }
+    return text;
+}
+
 @implementation DPOGlassCardView
 
 - (instancetype)initWithCornerRadius:(CGFloat)cornerRadius {
@@ -41,6 +51,16 @@
 
 - (UIView *)contentView {
     return self.outputView;
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+    [super traitCollectionDidChange:previousTraitCollection];
+    if (@available(iOS 13.0, *)) {
+        if (![self.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previousTraitCollection]) return;
+    }
+    self.layer.borderColor = DPOGlassBorderColor().CGColor;
+    self.backgroundColor = self.tintHighlighted ? [UIColor.labelColor colorWithAlphaComponent:0.05]
+                                                 : DPOColorCard();
 }
 
 - (void)setTintHighlighted:(BOOL)highlighted {
@@ -339,8 +359,9 @@
     _gradientLayer.colors = @[ (id)(colors.firstObject ?: DPOColorAccent()).CGColor,
                                (id)(colors.lastObject ?: DPOColorAccent()).CGColor ];
 
-    BOOL hasVersion = group.version.length > 0;
-    _versionLabel.text = hasVersion ? [NSString stringWithFormat:@"v%@", group.version] : @"版本未知";
+    NSString *cleanVersion = DPODisplayVersion(group.version);
+    BOOL hasVersion = cleanVersion.length > 0;
+    _versionLabel.text = hasVersion ? [NSString stringWithFormat:@"v%@", cleanVersion] : @"版本未知";
     _versionLabel.textColor = hasVersion ? DPOColorAccent() : DPOColorTertiary();
     _versionPill.backgroundColor = hasVersion ? DPOColorAccentSoft()
                                               : [UIColor tertiarySystemFillColor];
@@ -530,7 +551,7 @@ static __weak UIView *DPOCurrentToast = nil;
 #pragma mark - 插件卡片行
 
 
-static UIImage *DPOClownIcon(CGFloat size) {
+static UIImage *DPOClownIcon(CGFloat size, BOOL dark) {
     CGSize canvas = CGSizeMake(size, size);
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
     format.opaque = NO;
@@ -538,25 +559,26 @@ static UIImage *DPOClownIcon(CGFloat size) {
     return [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
         CGContextRef c = ctx.CGContext;
         CGFloat s = size;
-        // 白色脸盘 + 黑描边
-        [[UIColor colorWithWhite:0.98 alpha:1.0] setFill];
+        // 浅色：白脸黑线；深色：深灰脸浅色线，避免白底图标在深色卡片上过亮。
+        [[UIColor colorWithWhite:dark ? 0.22 : 0.98 alpha:1.0] setFill];
         [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(s * 0.16, s * 0.20, s * 0.68, s * 0.68)] fill];
-        [[UIColor colorWithWhite:0.05 alpha:1.0] setStroke];
+        [[UIColor colorWithWhite:dark ? 0.92 : 0.05 alpha:1.0] setStroke];
         UIBezierPath *outline = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(s * 0.16, s * 0.20, s * 0.68, s * 0.68)];
         outline.lineWidth = MAX(1.0, s * 0.055);
         [outline stroke];
-        // 两侧黑色头发
-        [[UIColor colorWithWhite:0.05 alpha:1.0] setFill];
+        // 两侧头发
+        [[UIColor colorWithWhite:dark ? 0.90 : 0.05 alpha:1.0] setFill];
         [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(s * 0.05, s * 0.34, s * 0.20, s * 0.26)] fill];
         [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(s * 0.75, s * 0.34, s * 0.20, s * 0.26)] fill];
         // 眼睛
+        [[UIColor colorWithWhite:dark ? 0.92 : 0.05 alpha:1.0] setFill];
         [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(s * 0.33, s * 0.40, s * 0.10, s * 0.12)] fill];
         [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(s * 0.57, s * 0.40, s * 0.10, s * 0.12)] fill];
         // 灰色圆鼻子
         [[UIColor colorWithWhite:0.45 alpha:1.0] setFill];
         [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(s * 0.44, s * 0.53, s * 0.12, s * 0.12)] fill];
         // 微笑
-        [[UIColor colorWithWhite:0.05 alpha:1.0] setStroke];
+        [[UIColor colorWithWhite:dark ? 0.92 : 0.05 alpha:1.0] setStroke];
         UIBezierPath *smile = [UIBezierPath bezierPathWithArcCenter:CGPointMake(s * 0.50, s * 0.62)
                                                             radius:s * 0.22
                                                         startAngle:0.20 * M_PI
@@ -687,8 +709,9 @@ static UIImage *DPOClownIcon(CGFloat size) {
     NSString *name = group.name.length > 0 ? group.name : @"未命名插件";
     self.titleLabel.text = name;
 
-    NSString *versionText = group.version.length > 0
-                                ? [NSString stringWithFormat:@"v%@", group.version]
+    NSString *cleanVersion = DPODisplayVersion(group.version);
+    NSString *versionText = cleanVersion.length > 0
+                                ? [NSString stringWithFormat:@"v%@", cleanVersion]
                                 : @"";
     self.versionLabel.text = versionText;
     self.versionLabel.hidden = (versionText.length == 0);
@@ -710,12 +733,8 @@ static UIImage *DPOClownIcon(CGFloat size) {
     NSArray<UIColor *> *colors = DPOAvatarColors(seed);
 
     (void)colors;
-    // 统一使用黑白小丑图标
-    self.iconBackground.backgroundColor = [UIColor colorWithWhite:0.96 alpha:1.0];
     self.iconBackground.layer.borderWidth = 0.6;
-    self.iconBackground.layer.borderColor = [DPOColorSeparator() colorWithAlphaComponent:0.5].CGColor;
-    self.iconView.image = DPOClownIcon(24.0);
-    self.iconView.tintColor = nil;
+    [self dpo_updateIconAppearance];
 
     BOOL openable = NO;
     for (DPOFeature *feature in group.features) {
@@ -728,6 +747,26 @@ static UIImage *DPOClownIcon(CGFloat size) {
     self.chevronView.hidden = YES;
     self.chevronView.transform = expanded ? CGAffineTransformMakeRotation(M_PI_2)
                                           : CGAffineTransformIdentity;
+}
+
+- (void)dpo_updateIconAppearance {
+    BOOL dark = DPOSystemIsDarkMode();
+    self.iconBackground.backgroundColor = dark
+        ? [UIColor colorWithWhite:0.14 alpha:1.0]
+        : [UIColor colorWithWhite:0.96 alpha:1.0];
+    self.iconBackground.layer.borderColor =
+        [[DPOColorSeparator() colorWithAlphaComponent:0.5]
+            resolvedColorWithTraitCollection:self.traitCollection].CGColor;
+    self.iconView.image = DPOClownIcon(24.0, dark);
+    self.iconView.tintColor = nil;
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+    [super traitCollectionDidChange:previousTraitCollection];
+    if (@available(iOS 13.0, *)) {
+        if (![self.traitCollection hasDifferentColorAppearanceComparedToTraitCollection:previousTraitCollection]) return;
+    }
+    [self dpo_updateIconAppearance];
 }
 
 - (void)prepareForReuse {
@@ -753,9 +792,11 @@ static __weak UIView *DPOCurrentGlassPopup = nil;
 
         [DPOCurrentGlassPopup removeFromSuperview];
 
+        BOOL dark = DPOSystemIsDarkMode();
         UIView *overlay = [[UIView alloc] initWithFrame:window.bounds];
+        if (@available(iOS 13.0, *)) { overlay.overrideUserInterfaceStyle = DPOSystemInterfaceStyle(); }
         overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        overlay.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.05];
+        overlay.backgroundColor = [UIColor colorWithWhite:0.0 alpha:dark ? 0.32 : 0.05];
         overlay.alpha = 0.0;
         [window addSubview:overlay];
         DPOCurrentGlassPopup = overlay;
@@ -772,7 +813,7 @@ static __weak UIView *DPOCurrentGlassPopup = nil;
         card.translatesAutoresizingMaskIntoConstraints = NO;
         card.backgroundColor = UIColor.clearColor;
         card.layer.shadowColor = UIColor.blackColor.CGColor;
-        card.layer.shadowOpacity = 0.16;
+        card.layer.shadowOpacity = dark ? 0.36 : 0.16;
         card.layer.shadowRadius = 30.0;
         card.layer.shadowOffset = CGSizeMake(0, 14);
         card.alpha = 0.0;
@@ -780,19 +821,19 @@ static __weak UIView *DPOCurrentGlassPopup = nil;
         [overlay addSubview:card];
 
         UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:
-            [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialLight]];
+            [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial]];
         glass.translatesAutoresizingMaskIntoConstraints = NO;
         glass.layer.cornerRadius = 26.0;
         glass.layer.cornerCurve = kCACornerCurveContinuous;
         glass.clipsToBounds = YES;
         glass.layer.borderWidth = 1.0 / UIScreen.mainScreen.scale;
-        glass.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.62].CGColor;
+        glass.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:dark ? 0.24 : 0.62].CGColor;
         [card addSubview:glass];
 
         // 清透感：极淡白 tint
         UIView *tint = [[UIView alloc] init];
         tint.translatesAutoresizingMaskIntoConstraints = NO;
-        tint.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
+        tint.backgroundColor = [UIColor colorWithWhite:1.0 alpha:dark ? 0.06 : 0.10];
         tint.userInteractionEnabled = NO;
         [glass.contentView addSubview:tint];
 
@@ -814,11 +855,11 @@ static __weak UIView *DPOCurrentGlassPopup = nil;
         [actionButton setTitle:@"知道啦" forState:UIControlStateNormal];
         actionButton.titleLabel.font = DPOFont(13.0, UIFontWeightMedium);
         [actionButton setTitleColor:DPOColorAccent() forState:UIControlStateNormal];
-        actionButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.55];
+        actionButton.backgroundColor = [UIColor colorWithWhite:1.0 alpha:dark ? 0.14 : 0.55];
         actionButton.layer.cornerRadius = 12.0;
         actionButton.layer.cornerCurve = kCACornerCurveContinuous;
         actionButton.layer.borderWidth = 1.0 / UIScreen.mainScreen.scale;
-        actionButton.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.75].CGColor;
+        actionButton.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:dark ? 0.22 : 0.75].CGColor;
         [actionButton addTarget:self action:@selector(dpo_dismiss) forControlEvents:UIControlEventTouchUpInside];
 
         UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[ titleLabel, messageLabel, actionButton ]];
